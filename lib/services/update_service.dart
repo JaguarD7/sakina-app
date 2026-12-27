@@ -7,6 +7,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 class AppReleaseInfo {
   final int versionCode;
+  final int buildNumber;
   final String versionName;
   final String changelogAr;
   final String changelogEn;
@@ -15,6 +16,7 @@ class AppReleaseInfo {
 
   const AppReleaseInfo({
     required this.versionCode,
+    required this.buildNumber,
     required this.versionName,
     required this.changelogAr,
     required this.changelogEn,
@@ -25,14 +27,37 @@ class AppReleaseInfo {
   String urlForAbi(String abi) =>
       abi == 'arm64-v8a' ? apkArm64Url : apkArmv7Url;
 
-  factory AppReleaseInfo.fromJson(Map<String, dynamic> json) => AppReleaseInfo(
-        versionCode: (json['versionCode'] as num?)?.toInt() ?? 0,
-        versionName: json['versionName'] as String? ?? '1.0.0',
-        changelogAr: json['changelogAr'] as String? ?? '',
-        changelogEn: json['changelogEn'] as String? ?? '',
-        apkArm64Url: json['apkArm64Url'] as String? ?? '',
-        apkArmv7Url: json['apkArmv7Url'] as String? ?? '',
-      );
+  /// Returns true when this remote release is newer than the installed app,
+  /// normalizing Android `--split-per-abi` versionCode offsets (1000+n / 2000+n).
+  bool isNewerThan({
+    required int currentBuildNumber,
+    required String currentVersionName,
+  }) {
+    final localBuild = UpdateService.normalizeBuildNumber(currentBuildNumber);
+    final remoteBuild = UpdateService.normalizeBuildNumber(
+      buildNumber > 0 ? buildNumber : versionCode,
+    );
+    if (remoteBuild > localBuild) return true;
+    return UpdateService.compareSemanticVersions(
+          versionName,
+          currentVersionName,
+        ) >
+        0;
+  }
+
+  factory AppReleaseInfo.fromJson(Map<String, dynamic> json) {
+    final rawCode = (json['versionCode'] as num?)?.toInt() ?? 0;
+    final rawBuild = (json['buildNumber'] as num?)?.toInt();
+    return AppReleaseInfo(
+      versionCode: rawCode,
+      buildNumber: rawBuild ?? UpdateService.normalizeBuildNumber(rawCode),
+      versionName: json['versionName'] as String? ?? '1.0.0',
+      changelogAr: json['changelogAr'] as String? ?? '',
+      changelogEn: json['changelogEn'] as String? ?? '',
+      apkArm64Url: json['apkArm64Url'] as String? ?? '',
+      apkArmv7Url: json['apkArmv7Url'] as String? ?? '',
+    );
+  }
 }
 
 class UpdateService {
@@ -44,6 +69,31 @@ class UpdateService {
   static const EventChannel _progressChannel =
       EventChannel('com.sakina.app.sakina/updater_progress');
 
+  /// Strips Flutter `--split-per-abi` prefixes (`1000+n` for armv7, `2000+n` for arm64).
+  static int normalizeBuildNumber(int rawCode) =>
+      rawCode >= 1000 ? rawCode % 1000 : rawCode;
+
+  /// Compares dot-separated integer semantic versions (`a > b` -> `> 0`, `a == b` -> `0`).
+  static int compareSemanticVersions(String a, String b) {
+    List<int> parse(String v) => v
+        .split('+')
+        .first
+        .trim()
+        .split('.')
+        .map((p) => int.tryParse(p.trim()) ?? 0)
+        .toList();
+
+    final pa = parse(a);
+    final pb = parse(b);
+    final len = pa.length > pb.length ? pa.length : pb.length;
+    for (var i = 0; i < len; i++) {
+      final va = i < pa.length ? pa[i] : 0;
+      final vb = i < pb.length ? pb[i] : 0;
+      if (va != vb) return va.compareTo(vb);
+    }
+    return 0;
+  }
+
   Stream<int> get progressStream =>
       _progressChannel.receiveBroadcastStream().map((e) => (e as num).toInt());
 
@@ -53,7 +103,7 @@ class UpdateService {
       final bn = int.tryParse(info.buildNumber) ?? 1;
       return (versionName: info.version, buildNumber: bn);
     } catch (_) {
-      return (versionName: '1.1.0', buildNumber: 2);
+      return (versionName: '1.6.2', buildNumber: 9);
     }
   }
 

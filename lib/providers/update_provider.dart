@@ -9,8 +9,8 @@ class UpdateProvider extends ChangeNotifier {
   final UpdateService _service;
   final SettingsProvider _settings;
 
-  String _currentVersionName = '1.1.0';
-  int _currentBuildNumber = 2;
+  String _currentVersionName = '1.6.2';
+  int _currentBuildNumber = 9;
   AppReleaseInfo? _latestRelease;
   bool _isChecking = false;
   bool _isDownloading = false;
@@ -36,7 +36,10 @@ class UpdateProvider extends ChangeNotifier {
   bool get hasUpdate =>
       !kIsWeb &&
       _latestRelease != null &&
-      _latestRelease!.versionCode > _currentBuildNumber;
+      _latestRelease!.isNewerThan(
+        currentBuildNumber: _currentBuildNumber,
+        currentVersionName: _currentVersionName,
+      );
   bool get showBanner => hasUpdate && !_dismissedBanner;
 
   void dismissBanner() {
@@ -88,7 +91,10 @@ class UpdateProvider extends ChangeNotifier {
             ? 'تعذّر التحقق من التحديثات — تحقق من الاتصال بالإنترنت'
             : 'Could not check for updates — please check internet';
       }
-    } else if (remote.versionCode > _currentBuildNumber) {
+    } else if (remote.isNewerThan(
+      currentBuildNumber: _currentBuildNumber,
+      currentVersionName: _currentVersionName,
+    )) {
       _dismissedBanner = false;
       _statusMessage = isAr
           ? 'يتوفر تحديث جديد (${remote.versionName})!'
