@@ -10,11 +10,13 @@ import '../../data/models/prayer_models.dart';
 import '../../data/models/quran_models.dart';
 import '../../providers/adhan_audio_provider.dart';
 import '../../providers/athkar_provider.dart';
+import '../../providers/mosque_provider.dart';
 import '../../providers/prayer_provider.dart';
 import '../../providers/quran_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/update_provider.dart';
 import '../../services/notification_service.dart';
+import '../mosque/mosque_silent_screen.dart';
 import '../prayer/muezzin_picker_screen.dart';
 import '../quran/qari_picker_screen.dart';
 
@@ -763,6 +765,45 @@ class SettingsScreen extends StatelessWidget {
                       ),
                     );
                   },
+                ),
+                const Divider(indent: 16, endIndent: 16),
+                Consumer<MosqueProvider>(
+                  builder: (context, mosque, _) => ListTile(
+                    leading: Icon(
+                      mosque.isSilencedBySakina
+                          ? Icons.notifications_off_rounded
+                          : Icons.mosque_outlined,
+                      color: titleColor,
+                    ),
+                    title: Text(
+                      isAr
+                          ? 'الوضع الصامت التلقائي في المسجد'
+                          : 'Auto-Silent in Mosque',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: textColor,
+                      ),
+                    ),
+                    subtitle: Text(
+                      !mosque.isSupportedPlatform
+                          ? (isAr ? 'متاح على Android فقط' : 'Android only')
+                          : mosque.enabled
+                              ? (isAr
+                                  ? 'مفعّل • نطاق ${ArabicUtils.formatInt(mosque.radiusMeters)} م'
+                                  : 'Enabled • ${mosque.radiusMeters} m radius')
+                              : (isAr
+                                  ? 'كتم الجوال تلقائياً عند دخول المسجد'
+                                  : 'Silence phone automatically on mosque entry'),
+                      style: TextStyle(fontSize: 12, color: mutedColor),
+                    ),
+                    trailing:
+                        Icon(Icons.chevron_right_rounded, color: mutedColor),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const MosqueSilentScreen(),
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),

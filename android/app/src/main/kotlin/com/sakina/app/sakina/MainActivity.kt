@@ -2,6 +2,7 @@ package com.sakina.app.sakina
 
 import android.os.Bundle
 import com.sakina.app.sakina.compass.CompassSensorHandler
+import com.sakina.app.sakina.mosque.MosqueSilentHandler
 import com.sakina.app.sakina.updater.AppUpdaterHandler
 import com.sakina.app.sakina.widgets.WidgetRefreshWorker
 import io.flutter.embedding.android.FlutterActivity
@@ -29,5 +30,9 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler(updater)
         EventChannel(messenger, AppUpdaterHandler.PROGRESS_CHANNEL)
             .setStreamHandler(updater)
+
+        // Automatic mosque detection & DND / silent mode controller
+        MethodChannel(messenger, MosqueSilentHandler.CHANNEL)
+            .setMethodCallHandler(MosqueSilentHandler(applicationContext))
     }
 }

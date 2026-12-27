@@ -1,0 +1,332 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:geolocator/geolocator.dart';
+
+import '../data/models/mosque_models.dart';
+import '../services/mosque_service.dart';
+import '../services/storage_service.dart';
+
+class MosqueProvider extends ChangeNotifier {
+  static const String _keyEnabled = 'mosque_auto_silent_enabled';
+  static const String _keyRadius = 'mosque_auto_silent_radius';
+  static const String _keyAction = 'mosque_auto_silent_action';
+  static const String _keyCustomMosques = 'mosque_custom_places';
+  static const String _keyDiscoveredMosques = 'mosque_discovered_places';
+
+  final StorageService _storage;
+  final MosqueService _service;
+
+  bool _enabled = false;
+  int _radiusMeters = MosqueGeofenceEvaluator.defaultRadiusMeters;
+  MosqueSilentAction _actionMode = MosqueSilentAction.silent;
+  List<MosquePlace> _customMosques = const [];
+  List<MosquePlace> _discoveredMosques = const [];
+
+  bool _hasDndPermission = false;
+  bool _hasLocationPermission = false;
+  bool _hasBackgroundLocationPermission = false;
+  bool _isServiceRunning = false;
+  bool _isSilencedBySakina = false;
+  String? _activeMosqueName;
+  bool _isScanning = false;
+  double? _userLat;
+  double? _userLng;
+  String? _lastError;
+
+  MosqueProvider({
+    required this._storage,
+    MosqueService? service,
+  }) : _service = service ?? MosqueService() {
+    _loadFromStorage();
+    unawaited(refreshStatus());
+  }
+
+  bool get isSupportedPlatform => _service.isAndroidSupported;
+  bool get enabled => _enabled;
+  int get radiusMeters => _radiusMeters;
+  MosqueSilentAction get actionMode => _actionMode;
+  List<MosquePlace> get customMosques => List.unmodifiable(_customMosques);
+  List<MosquePlace> get discoveredMosques =>
+      List.unmodifiable(_discoveredMosques);
+
+  List<MosquePlace> get allMosques {
+    final combined = <MosquePlace>[..._customMosques, ..._discoveredMosques];
+    if (_userLat != null && _userLng != null) {
+      combined.sort((a, b) {
+        final da = MosqueGeofenceEvaluator.distanceMeters(
+          _userLat!,
+          _userLng!,
+          a.latitude,
+          a.longitude,
+        );
+        final db = MosqueGeofenceEvaluator.distanceMeters(
+          _userLat!,
+          _userLng!,
+          b.latitude,
+          b.longitude,
+        );
+        return da.compareTo(db);
+      });
+    }
+    return List.unmodifiable(combined);
+  }
+
+  bool get hasDndPermission => _hasDndPermission;
+  bool get hasLocationPermission => _hasLocationPermission;
+  bool get hasBackgroundLocationPermission => _hasBackgroundLocationPermission;
+  bool get isServiceRunning => _isServiceRunning;
+  bool get isSilencedBySakina => _isSilencedBySakina;
+  String? get activeMosqueName => _activeMosqueName;
+  bool get isScanning => _isScanning;
+  double? get userLat => _userLat;
+  double? get userLng => _userLng;
+  String? get lastError => _lastError;
+
+  double? distanceTo(MosquePlace mosque) {
+    if (_userLat == null || _userLng == null) return null;
+    return MosqueGeofenceEvaluator.distanceMeters(
+      _userLat!,
+      _userLng!,
+      mosque.latitude,
+      mosque.longitude,
+    );
+  }
+
+  void _loadFromStorage() {
+    final box = _storage.settingsBox;
+    _enabled = (box.get(_keyEnabled) as bool?) ?? false;
+    final rawRadius =
+        (box.get(_keyRadius) as num?)?.toInt() ??
+            MosqueGeofenceEvaluator.defaultRadiusMeters;
+    _radiusMeters = rawRadius.clamp(
+      MosqueGeofenceEvaluator.minRadiusMeters,
+      MosqueGeofenceEvaluator.maxRadiusMeters,
+    );
+    _actionMode = MosqueSilentAction.fromString(box.get(_keyAction) as String?);
+    _customMosques = _decodeMosqueList(box.get(_keyCustomMosques) as String?);
+    _discoveredMosques =
+        _decodeMosqueList(box.get(_keyDiscoveredMosques) as String?);
+  }
+
+  List<MosquePlace> _decodeMosqueList(String? raw) {
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final list = jsonDecode(raw);
+      if (list is! List) return const [];
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(MosquePlace.fromJson)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> _saveMosques() async {
+    final box = _storage.settingsBox;
+    await box.put(
+      _keyCustomMosques,
+      jsonEncode(_customMosques.map((m) => m.toJson()).toList()),
+    );
+    await box.put(
+      _keyDiscoveredMosques,
+      jsonEncode(_discoveredMosques.map((m) => m.toJson()).toList()),
+    );
+  }
+
+  Future<void> _syncNative() async {
+    if (!isSupportedPlatform) return;
+    await _service.syncConfig(
+      enabled: _enabled,
+      radiusMeters: _radiusMeters,
+      actionMode: _actionMode,
+      mosques: [..._customMosques, ..._discoveredMosques],
+    );
+  }
+
+  Future<void> refreshStatus() async {
+    try {
+      final perm = await Geolocator.checkPermission();
+      _hasLocationPermission = perm == LocationPermission.always ||
+          perm == LocationPermission.whileInUse;
+      _hasBackgroundLocationPermission = perm == LocationPermission.always;
+    } catch (_) {
+      _hasLocationPermission = false;
+      _hasBackgroundLocationPermission = false;
+    }
+
+    if (isSupportedPlatform) {
+      final status = await _service.getStatus();
+      _hasDndPermission = status.hasDndPermission;
+      _isServiceRunning = status.isServiceRunning;
+      _isSilencedBySakina = status.isSilencedBySakina;
+      _activeMosqueName = status.activeMosqueName;
+    }
+
+    notifyListeners();
+  }
+
+  Future<Position?> _ensureCurrentPosition() async {
+    try {
+      final enabled = await Geolocator.isLocationServiceEnabled();
+      if (!enabled) {
+        _lastError = 'gps_disabled';
+        return null;
+      }
+
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) {
+        perm = await Geolocator.requestPermission();
+      }
+      _hasLocationPermission = perm == LocationPermission.always ||
+          perm == LocationPermission.whileInUse;
+      _hasBackgroundLocationPermission = perm == LocationPermission.always;
+      if (!_hasLocationPermission) {
+        _lastError = 'location_denied';
+        return null;
+      }
+
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 12),
+        ),
+      );
+      _userLat = pos.latitude;
+      _userLng = pos.longitude;
+      return pos;
+    } catch (_) {
+      _lastError = 'location_error';
+      return null;
+    }
+  }
+
+  Future<bool> scanNearbyMosques({bool isArabic = true}) async {
+    if (_isScanning) return false;
+    _isScanning = true;
+    _lastError = null;
+    notifyListeners();
+
+    try {
+      final pos = await _ensureCurrentPosition();
+      if (pos == null) {
+        return false;
+      }
+
+      final found = await _service.fetchNearbyMosques(
+        latitude: pos.latitude,
+        longitude: pos.longitude,
+        searchRadiusMeters: 2000,
+      );
+
+      if (found.isEmpty) {
+        _lastError = 'no_mosques_found';
+        return false;
+      }
+
+      _discoveredMosques = found;
+      await _saveMosques();
+      await _syncNative();
+      return true;
+    } catch (_) {
+      _lastError = 'scan_error';
+      return false;
+    } finally {
+      _isScanning = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> setEnabled(bool value) async {
+    _lastError = null;
+    if (value && isSupportedPlatform) {
+      await _ensureCurrentPosition();
+    }
+    _enabled = value;
+    await _storage.settingsBox.put(_keyEnabled, _enabled);
+    await _syncNative();
+    await refreshStatus();
+  }
+
+  Future<void> setRadius(int meters) async {
+    final safe = meters.clamp(
+      MosqueGeofenceEvaluator.minRadiusMeters,
+      MosqueGeofenceEvaluator.maxRadiusMeters,
+    );
+    _radiusMeters = safe;
+    await _storage.settingsBox.put(_keyRadius, safe);
+    await _syncNative();
+    notifyListeners();
+  }
+
+  Future<void> setSilentAction(MosqueSilentAction action) async {
+    _actionMode = action;
+    await _storage.settingsBox.put(_keyAction, action.value);
+    await _syncNative();
+    notifyListeners();
+  }
+
+  Future<bool> addCurrentLocationAsMosque(String nameAr) async {
+    final trimmed = nameAr.trim();
+    if (trimmed.isEmpty) return false;
+    _lastError = null;
+    notifyListeners();
+
+    final pos = await _ensureCurrentPosition();
+    if (pos == null) {
+      notifyListeners();
+      return false;
+    }
+
+    final custom = MosquePlace(
+      id: 'custom_${DateTime.now().millisecondsSinceEpoch}',
+      nameAr: trimmed,
+      nameEn: trimmed,
+      latitude: pos.latitude,
+      longitude: pos.longitude,
+      isCustom: true,
+    );
+    _customMosques = [custom, ..._customMosques];
+    await _saveMosques();
+    await _syncNative();
+    notifyListeners();
+    return true;
+  }
+
+  Future<void> removeCustomMosque(String id) async {
+    _customMosques = _customMosques.where((m) => m.id != id).toList();
+    await _saveMosques();
+    await _syncNative();
+    notifyListeners();
+  }
+
+  Future<bool> testToggleSilent({required bool isArabic}) async {
+    if (!isSupportedPlatform) return false;
+    if (_isSilencedBySakina) {
+      return restoreSoundNow();
+    }
+    final ok = await _service.enterSilentNow(
+      mosqueName: isArabic ? 'تجربة وضع المسجد' : 'Mosque Mode Test',
+      actionMode: _actionMode,
+    );
+    await refreshStatus();
+    return ok;
+  }
+
+  Future<bool> restoreSoundNow() async {
+    if (!isSupportedPlatform) return false;
+    final ok = await _service.restoreSoundNow();
+    await refreshStatus();
+    return ok;
+  }
+
+  Future<void> openDndSettings() async {
+    await _service.openDndSettings();
+  }
+
+  Future<void> openAppSettings() async {
+    await _service.openAppSettings();
+  }
+}

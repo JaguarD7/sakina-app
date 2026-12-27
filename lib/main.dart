@@ -10,6 +10,7 @@ import 'data/repositories/quran_repository.dart';
 import 'features/splash/splash_screen.dart';
 import 'providers/adhan_audio_provider.dart';
 import 'providers/athkar_provider.dart';
+import 'providers/mosque_provider.dart';
 import 'providers/prayer_provider.dart';
 import 'providers/quran_provider.dart';
 import 'providers/settings_provider.dart';
@@ -110,6 +111,9 @@ class SakinaApp extends StatelessWidget {
             widgetSyncService: widgetSyncService,
             settings: ctx.read<SettingsProvider>(),
           ),
+        ),
+        ChangeNotifierProvider<MosqueProvider>(
+          create: (_) => MosqueProvider(storage: storage),
         ),
       ],
       child: Consumer<SettingsProvider>(

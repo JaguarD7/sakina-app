@@ -7,8 +7,10 @@ import '../../core/utils/arabic_utils.dart';
 import '../../core/widgets/arabesque_painter.dart';
 import '../../data/models/prayer_models.dart';
 import '../../providers/adhan_audio_provider.dart';
+import '../../providers/mosque_provider.dart';
 import '../../providers/prayer_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../mosque/mosque_silent_screen.dart';
 import 'muezzin_picker_screen.dart';
 import 'qibla_compass_widget.dart';
 
@@ -374,6 +376,116 @@ class PrayerQiblaScreen extends StatelessWidget {
                         ),
                       ),
                     ),
+                  ],
+                ),
+              );
+            },
+          ),
+
+          const SizedBox(height: 12),
+
+          // Automatic Mosque Silent Mode Entry Card
+          Consumer<MosqueProvider>(
+            builder: (context, mosque, _) {
+              final active = mosque.enabled && mosque.isSupportedPlatform;
+              final silenced = mosque.isSilencedBySakina;
+              final badgeText = !mosque.isSupportedPlatform
+                  ? (isAr ? 'أندرويد' : 'Android')
+                  : silenced
+                      ? (isAr ? 'صامت الآن' : 'Silent')
+                      : active
+                          ? (isAr ? 'مفعّل' : 'On')
+                          : (isAr ? 'متوقف' : 'Off');
+              final badgeColor = silenced
+                  ? AppColors.mutedChampagneGold
+                  : active
+                      ? AppColors.successEmerald
+                      : (isDark ? AppColors.nightMuted : AppColors.mutedOlive);
+
+              return SakinaCard(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                borderRadius: 18,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const MosqueSilentScreen(),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: silenced
+                            ? AppColors.mutedChampagneGold.withValues(alpha: 0.25)
+                            : AppColors.softGoldTint,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        silenced
+                            ? Icons.notifications_off_rounded
+                            : Icons.volume_off_rounded,
+                        color: silenced
+                            ? AppColors.mutedChampagneGold
+                            : titleColor,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            isAr
+                                ? 'الوضع الصامت التلقائي في المسجد'
+                                : 'Auto-Silent in Mosque',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: isDark
+                                  ? AppColors.nightText
+                                  : AppColors.deepForestOlive,
+                            ),
+                          ),
+                          Text(
+                            isAr
+                                ? 'يتعرّف على المساجد تلقائياً عبر الخرائط ويكتم الجوال'
+                                : 'Detects nearby mosques & silences phone automatically',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 11.5, color: mutedColor),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: badgeColor.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: badgeColor.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Text(
+                        badgeText,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: badgeColor,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Icon(Icons.chevron_right_rounded, color: mutedColor),
                   ],
                 ),
               );
