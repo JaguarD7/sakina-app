@@ -586,11 +586,30 @@ class SettingsScreen extends StatelessWidget {
           Center(
             child: Column(
               children: [
-                Text(
-                  AppStrings.appNameAr,
-                  style: const TextStyle(
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.deepForestOlive.withValues(alpha: 0.16),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Image.asset(
+                    'assets/images/sakina_logo.png',
+                    fit: BoxFit.contain,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  '${AppStrings.appNameAr} • ${AppStrings.appNameEn}',
+                  style: TextStyle(
                     fontFamily: 'Amiri',
-                    fontSize: 24,
+                    fontSize: 22,
                     fontWeight: FontWeight.w700,
                     color: AppColors.deepForestOlive,
                   ),

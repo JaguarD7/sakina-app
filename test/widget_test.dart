@@ -5,7 +5,8 @@ import 'package:sakina/core/theme/app_theme.dart';
 import 'package:sakina/features/splash/splash_screen.dart';
 
 void main() {
-  testWidgets('SplashScreen renders Sakina brand title and Quranic tagline',
+  testWidgets(
+      'SplashScreen renders custom logo, bilingual Sakina title, tagline, and no CTA button',
       (WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -16,7 +17,11 @@ void main() {
     );
 
     await tester.pump(const Duration(seconds: 5));
+    expect(find.byType(Image), findsOneWidget);
     expect(find.text(AppStrings.appNameAr), findsOneWidget);
+    expect(find.text('SAKINA'), findsOneWidget);
     expect(find.text(AppStrings.taglineAr), findsOneWidget);
+    expect(find.text('ابدأ رحلتك الإيمانية'), findsNothing);
+    expect(find.text('Begin Your Spiritual Journey'), findsNothing);
   });
 }

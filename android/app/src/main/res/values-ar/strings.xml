@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">سكينة</string>
+    <string name="app_name">سكينة Sakina</string>
     <string name="widget_next_prayer_title">سكينة — الصلاة القادمة</string>
     <string name="widget_next_prayer_desc">التاريخ الهجري، المدينة، العد التنازلي للصلاة القادمة وجدول الصلوات</string>
     <string name="widget_daily_ayah_title">سكينة — آية اليوم</string>

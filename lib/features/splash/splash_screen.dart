@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -11,18 +10,18 @@ import '../../core/widgets/arabesque_painter.dart';
 import '../../providers/settings_provider.dart';
 import '../shell/main_shell.dart';
 
-/// Luxury welcome & splash sequence matching the user's reference design:
+/// Serene luxury splash sequence that automatically transitions into the app:
 /// - Deep emerald arabesque background framed by a golden pointed Mihrab arch
 /// - Blooming mandala + ambient golden particles
-/// - Exact Sakina crescent / pointed arch / open Quran on Rehal emblem
-/// - Calligraphic gold "سَكِينَة" + Quranic subtitle
-/// - Metallic warm-gold CTA button "ابدأ رحلتك الإيمانية" (also auto-advances smoothly)
+/// - User's custom Sakina app logo (`assets/images/sakina_logo.png`) with soft gold halo
+/// - Bilingual brand calligraphy: "سَكِينَة" + tracked "SAKINA" + Quranic subtitle
+/// - Auto-advances smoothly into [MainShell] with zero buttons required
 class SplashScreen extends StatefulWidget {
   final Duration totalDuration;
 
   const SplashScreen({
     super.key,
-    this.totalDuration = const Duration(milliseconds: 2800),
+    this.totalDuration = const Duration(milliseconds: 2200),
   });
 
   @override
@@ -46,7 +45,7 @@ class _SplashScreenState extends State<SplashScreen>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 2200),
+      duration: const Duration(milliseconds: 1850),
     );
 
     _mandalaProgress = CurvedAnimation(
@@ -59,21 +58,21 @@ class _SplashScreenState extends State<SplashScreen>
     );
     _emblemOpacity = CurvedAnimation(
       parent: _controller,
-      curve: const Interval(0.20, 0.62, curve: Curves.easeInOutCubic),
+      curve: const Interval(0.16, 0.58, curve: Curves.easeInOutCubic),
     );
-    _emblemScale = Tween<double>(begin: 0.78, end: 1.0).animate(
+    _emblemScale = Tween<double>(begin: 0.82, end: 1.0).animate(
       CurvedAnimation(
         parent: _controller,
-        curve: const Interval(0.20, 0.66, curve: Curves.easeOutBack),
+        curve: const Interval(0.16, 0.64, curve: Curves.easeOutBack),
       ),
     );
     _titleOpacity = CurvedAnimation(
       parent: _controller,
-      curve: const Interval(0.38, 0.74, curve: Curves.easeInOutCubic),
+      curve: const Interval(0.36, 0.72, curve: Curves.easeInOutCubic),
     );
     _subtitleOpacity = CurvedAnimation(
       parent: _controller,
-      curve: const Interval(0.56, 0.96, curve: Curves.easeInOutCubic),
+      curve: const Interval(0.54, 0.96, curve: Curves.easeInOutCubic),
     );
 
     _controller.forward();
@@ -86,7 +85,7 @@ class _SplashScreenState extends State<SplashScreen>
     _navTimer?.cancel();
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
-        transitionDuration: const Duration(milliseconds: 620),
+        transitionDuration: const Duration(milliseconds: 580),
         pageBuilder: (_, animation, _) => FadeTransition(
           opacity: CurvedAnimation(
             parent: animation,
@@ -116,7 +115,7 @@ class _SplashScreenState extends State<SplashScreen>
         height: double.infinity,
         decoration: const BoxDecoration(
           gradient: RadialGradient(
-            center: Alignment(0, -0.08),
+            center: Alignment(0, -0.06),
             radius: 1.15,
             colors: [
               Color(0xFF2D4F39),
@@ -148,31 +147,7 @@ class _SplashScreenState extends State<SplashScreen>
               ),
             ),
 
-            // Top bilingual pill on welcome screen (Arabic primary ↔ English)
-            if (settings != null)
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: SafeArea(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 14),
-                    child: Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: LanguageTogglePill(
-                        isArabic: isAr,
-                        darkSurface: true,
-                        onToggle: () {
-                          _navTimer?.cancel();
-                          settings.setLanguage(isAr ? 'en' : 'ar');
-                        },
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-
-            // Animated particles + blooming mandala behind center emblem
+            // Animated particles + blooming mandala behind center logo
             AnimatedBuilder(
               animation: _controller,
               builder: (context, _) {
@@ -191,7 +166,7 @@ class _SplashScreenState extends State<SplashScreen>
                       Transform.rotate(
                         angle: _mandalaProgress.value * (math.pi / 12),
                         child: CustomPaint(
-                          size: const Size(270, 270),
+                          size: const Size(276, 276),
                           painter: IslamicMandalaPainter(
                             progress: _mandalaProgress.value,
                           ),
@@ -203,48 +178,80 @@ class _SplashScreenState extends State<SplashScreen>
               },
             ),
 
-            // Center emblem, stylized calligraphy, Quranic subtitle, and CTA button
+            // Centered custom logo, bilingual name, and Quranic subtitle
             SafeArea(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(36, 48, 36, 36),
+                padding: const EdgeInsets.symmetric(horizontal: 36),
                 child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Spacer(flex: 3),
                     FadeTransition(
                       opacity: _emblemOpacity,
                       child: ScaleTransition(
                         scale: _emblemScale,
                         child: Hero(
                           tag: 'sakina_emblem',
-                          child: SizedBox(
-                            width: 142,
-                            height: 142,
-                            child: const CustomPaint(
-                              painter: OpenQuranEmblemPainter(),
+                          child: Container(
+                            width: 144,
+                            height: 144,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(34),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: AppColors.mutedChampagneGold
+                                      .withValues(alpha: 0.28),
+                                  blurRadius: 34,
+                                  spreadRadius: 2,
+                                ),
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.35),
+                                  blurRadius: 22,
+                                  offset: const Offset(0, 10),
+                                ),
+                              ],
+                            ),
+                            child: Image.asset(
+                              'assets/images/sakina_logo.png',
+                              fit: BoxFit.contain,
                             ),
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 22),
                     FadeTransition(
                       opacity: _titleOpacity,
-                      child: ShaderMask(
-                        shaderCallback: (bounds) =>
-                            AppColors.goldGradient.createShader(bounds),
-                        child: const Text(
-                          AppStrings.appNameAr,
-                          style: TextStyle(
-                            fontFamily: 'Amiri',
-                            fontSize: 60,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                            height: 1.12,
+                      child: Column(
+                        children: [
+                          ShaderMask(
+                            shaderCallback: (bounds) =>
+                                AppColors.goldGradient.createShader(bounds),
+                            child: const Text(
+                              AppStrings.appNameAr,
+                              style: TextStyle(
+                                fontFamily: 'Amiri',
+                                fontSize: 56,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                                height: 1.08,
+                              ),
+                            ),
                           ),
-                        ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'SAKINA',
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 5.5,
+                              color: AppColors.goldLight.withValues(alpha: 0.90),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 14),
                     FadeTransition(
                       opacity: _subtitleOpacity,
                       child: Text(
@@ -255,50 +262,6 @@ class _SplashScreenState extends State<SplashScreen>
                           fontSize: isAr ? 20 : 14.5,
                           color: AppColors.warmOffWhite.withValues(alpha: 0.92),
                           height: 1.55,
-                        ),
-                      ),
-                    ),
-                    const Spacer(flex: 3),
-                    FadeTransition(
-                      opacity: _subtitleOpacity,
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: AppColors.buttonGoldGradient,
-                            borderRadius: BorderRadius.circular(18),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.28),
-                                blurRadius: 14,
-                                offset: const Offset(0, 6),
-                              ),
-                            ],
-                          ),
-                          child: Material(
-                            color: Colors.transparent,
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(18),
-                              onTap: () {
-                                HapticFeedback.lightImpact();
-                                _goToHome();
-                              },
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 15),
-                                child: Text(
-                                  isAr
-                                      ? 'ابدأ رحلتك الإيمانية'
-                                      : 'Begin Your Spiritual Journey',
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppColors.deepForestOliveDark,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
                         ),
                       ),
                     ),

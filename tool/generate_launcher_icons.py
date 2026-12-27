@@ -212,6 +212,14 @@ def main() -> None:
     )
     print("Download portal build/download_site/icon.png (512x512 RGB)")
 
+    # 6. Bundled Flutter in-app logo asset
+    assets_images = os.path.join(ROOT, "assets", "images")
+    os.makedirs(assets_images, exist_ok=True)
+    master_rounded.resize((512, 512), Image.Resampling.LANCZOS).save(
+        os.path.join(assets_images, "sakina_logo.png")
+    )
+    print("Flutter asset assets/images/sakina_logo.png (512x512 RGBA)")
+
 
 if __name__ == "__main__":
     main()

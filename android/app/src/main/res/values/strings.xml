@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Sakina</string>
+    <string name="app_name">سكينة Sakina</string>
     <string name="widget_next_prayer_title">Sakina — Next Prayer</string>
     <string name="widget_next_prayer_desc">Hijri date, city, next prayer countdown, and daily prayer timeline</string>
     <string name="widget_daily_ayah_title">Sakina — Daily Ayah</string>

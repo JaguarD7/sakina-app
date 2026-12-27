@@ -95,7 +95,7 @@ class SakinaApp extends StatelessWidget {
       child: Consumer<SettingsProvider>(
         builder: (context, settings, _) {
           return MaterialApp(
-            title: settings.isArabic ? 'سكينة' : 'Sakina',
+            title: 'سكينة • Sakina',
             debugShowCheckedModeBanner: false,
             locale: settings.locale,
             supportedLocales: const [Locale('ar'), Locale('en')],
