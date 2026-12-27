@@ -635,13 +635,15 @@ class LanguageTogglePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = darkSurface
-        ? Colors.white.withValues(alpha: 0.14)
+    final useDark =
+        darkSurface || Theme.of(context).brightness == Brightness.dark;
+    final bg = useDark
+        ? Colors.white.withValues(alpha: 0.12)
         : AppColors.softCardTint;
-    final border = darkSurface
-        ? AppColors.goldLight.withValues(alpha: 0.45)
+    final border = useDark
+        ? AppColors.goldLight.withValues(alpha: 0.42)
         : AppColors.goldHairline;
-    final fg = darkSurface ? AppColors.warmOffWhite : AppColors.deepForestOlive;
+    final fg = useDark ? AppColors.warmOffWhite : AppColors.deepForestOlive;
 
     return Material(
       color: Colors.transparent,
@@ -652,7 +654,8 @@ class LanguageTogglePill extends StatelessWidget {
           onToggle();
         },
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          height: 32,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
             color: bg,
             borderRadius: BorderRadius.circular(20),
@@ -664,7 +667,7 @@ class LanguageTogglePill extends StatelessWidget {
               Icon(
                 Icons.language_rounded,
                 size: 14,
-                color: darkSurface ? AppColors.goldLight : AppColors.sandWarmGold,
+                color: useDark ? AppColors.goldLight : AppColors.sandWarmGold,
               ),
               const SizedBox(width: 4),
               Text(
@@ -683,7 +686,66 @@ class LanguageTogglePill extends StatelessWidget {
   }
 }
 
-/// Reusable luxury card with warm tinted surface and thin champagne-gold border.
+/// Compact 1-tap dark/light mode toggle button matching [LanguageTogglePill].
+class DarkModeToggleButton extends StatelessWidget {
+  final bool isDark;
+  final VoidCallback onToggle;
+  final bool darkSurface;
+  final String? tooltip;
+
+  const DarkModeToggleButton({
+    super.key,
+    required this.isDark,
+    required this.onToggle,
+    this.darkSurface = false,
+    this.tooltip,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final useDark =
+        darkSurface || isDark || Theme.of(context).brightness == Brightness.dark;
+    final bg = useDark
+        ? Colors.white.withValues(alpha: 0.12)
+        : AppColors.softCardTint;
+    final border = useDark
+        ? AppColors.goldLight.withValues(alpha: 0.42)
+        : AppColors.goldHairline;
+    final iconColor =
+        isDark ? AppColors.goldLight : (useDark ? AppColors.warmOffWhite : AppColors.deepForestOlive);
+
+    final btn = Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onToggle();
+        },
+        child: Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: bg,
+            shape: BoxShape.circle,
+            border: Border.all(color: border, width: 0.9),
+          ),
+          child: Icon(
+            isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+            size: 16,
+            color: iconColor,
+          ),
+        ),
+      ),
+    );
+
+    if (tooltip == null) return btn;
+    return Tooltip(message: tooltip!, child: btn);
+  }
+}
+
+/// Reusable luxury card with warm tinted surface (or deep emerald in dark mode)
+/// and thin champagne-gold border.
 class SakinaCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -708,6 +770,9 @@ class SakinaCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final defaultColor = isDark ? AppColors.nightCard : AppColors.softCardElevated;
+
     Widget content = Padding(padding: padding, child: child);
     if (showArabesque) {
       content = Stack(
@@ -728,7 +793,7 @@ class SakinaCard extends StatelessWidget {
     final box = Container(
       margin: margin,
       decoration: BoxDecoration(
-        color: gradient == null ? (color ?? AppColors.softCardElevated) : null,
+        color: gradient == null ? (color ?? defaultColor) : null,
         gradient: gradient,
         borderRadius: BorderRadius.circular(borderRadius),
         border: Border.all(
@@ -739,8 +804,10 @@ class SakinaCard extends StatelessWidget {
         ),
         boxShadow: [
           BoxShadow(
-            color: AppColors.deepForestOlive
-                .withValues(alpha: gradient != null ? 0.16 : 0.05),
+            color: isDark
+                ? Colors.black.withValues(alpha: gradient != null ? 0.34 : 0.24)
+                : AppColors.deepForestOlive
+                    .withValues(alpha: gradient != null ? 0.16 : 0.05),
             blurRadius: gradient != null ? 22 : 12,
             offset: const Offset(0, 5),
           ),

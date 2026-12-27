@@ -82,6 +82,8 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
 
   Future<void> _showJumpToPageSheet(BuildContext context, bool isAr) async {
     final controller = TextEditingController(text: _currentPage.toString());
+    final night = Theme.of(context).brightness == Brightness.dark;
+    final titleColor = night ? AppColors.goldLight : AppColors.deepForestOlive;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -99,10 +101,10 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
             Text(
               isAr ? 'الانتقال إلى صفحة (١ – ٦٠٤)' : 'Jump to Page (1 – 604)',
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.w800,
-                color: AppColors.deepForestOlive,
+                color: titleColor,
               ),
             ),
             const SizedBox(height: 14),
@@ -111,10 +113,14 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
               keyboardType: TextInputType.number,
               autofocus: true,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                color: night ? AppColors.nightText : AppColors.darkCharcoal,
+              ),
               decoration: InputDecoration(
                 filled: true,
-                fillColor: AppColors.softCardTint,
+                fillColor: night ? AppColors.nightSurface : AppColors.softCardTint,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
                   borderSide: const BorderSide(color: AppColors.goldHairline),
@@ -135,7 +141,10 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
             const SizedBox(height: 14),
             FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: AppColors.deepForestOlive,
+                backgroundColor:
+                    night ? AppColors.goldLight : AppColors.deepForestOlive,
+                foregroundColor:
+                    night ? AppColors.deepForestOliveDark : AppColors.warmOffWhite,
                 padding: const EdgeInsets.symmetric(vertical: 13),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
@@ -169,6 +178,10 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
     QuranProvider quran,
     bool isAr,
   ) async {
+    final night = Theme.of(context).brightness == Brightness.dark;
+    final titleColor = night ? AppColors.goldLight : AppColors.deepForestOlive;
+    final textColor = night ? AppColors.nightText : AppColors.deepForestOlive;
+    final mutedColor = night ? AppColors.nightMuted : AppColors.mutedOlive;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -193,10 +206,10 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
                 isAr
                     ? 'اختر القارئ (${ArabicUtils.formatInt(QariVoice.available.length)} قارئاً)'
                     : 'Choose Reciter (${QariVoice.available.length} Qaris)',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w800,
-                  color: AppColors.deepForestOlive,
+                  color: titleColor,
                 ),
               ),
             ),
@@ -214,23 +227,21 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
                       selected
                           ? Icons.check_circle_rounded
                           : Icons.record_voice_over_outlined,
-                      color: selected
-                          ? AppColors.sandWarmGold
-                          : AppColors.mutedOlive,
+                      color: selected ? AppColors.goldLight : mutedColor,
                     ),
                     title: Text(
                       isAr ? q.nameAr : q.nameEn,
                       style: TextStyle(
                         fontWeight:
                             selected ? FontWeight.w800 : FontWeight.w600,
-                        color: AppColors.deepForestOlive,
+                        color: textColor,
                       ),
                     ),
                     subtitle: Text(
                       isAr ? q.nameEn : q.nameAr,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
-                        color: AppColors.mutedOlive,
+                        color: mutedColor,
                       ),
                     ),
                     onTap: () {
@@ -260,6 +271,10 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
     bool isAr,
   ) async {
     final quran = context.read<QuranProvider>();
+    final night = Theme.of(context).brightness == Brightness.dark;
+    final titleColor = night ? AppColors.goldLight : AppColors.deepForestOlive;
+    final textColor = night ? AppColors.nightText : AppColors.darkCharcoal;
+    final mutedColor = night ? AppColors.nightMuted : AppColors.mutedOlive;
     setState(() => _highlightedGlobalAyah = ayah.globalNumber);
     await Future.wait([
       quran.ensureTafsirLoaded(),
@@ -307,10 +322,10 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
                         isAr
                             ? '${surah.cleanArabicName} • آية ${ArabicUtils.formatInt(ayah.numberInSurah)}'
                             : '${surah.englishName} • ${surah.number}:${ayah.numberInSurah}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
-                          color: AppColors.deepForestOlive,
+                          color: titleColor,
                         ),
                       ),
                       const Spacer(),
@@ -330,7 +345,9 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFBF6E8),
+                      color: night
+                          ? AppColors.nightSurface
+                          : const Color(0xFFFBF6E8),
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
                         color: AppColors.sandWarmGold.withValues(alpha: 0.45),
@@ -341,11 +358,11 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
                       child: SelectableText(
                         '${ayah.text} ${ArabicUtils.formatAyahNumber(ayah.numberInSurah)}',
                         textAlign: TextAlign.right,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'Amiri',
                           fontSize: 22,
                           height: 2.0,
-                          color: AppColors.darkCharcoal,
+                          color: textColor,
                         ),
                       ),
                     ),
@@ -356,8 +373,12 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
                     children: [
                       FilledButton.icon(
                         style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.deepForestOlive,
-                          foregroundColor: AppColors.warmOffWhite,
+                          backgroundColor: night
+                              ? AppColors.goldLight
+                              : AppColors.deepForestOlive,
+                          foregroundColor: night
+                              ? AppColors.deepForestOliveDark
+                              : AppColors.warmOffWhite,
                         ),
                         onPressed: () {
                           HapticFeedback.lightImpact();
@@ -387,9 +408,7 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
                           bookmarked
                               ? Icons.bookmark_rounded
                               : Icons.bookmark_border_rounded,
-                          color: bookmarked
-                              ? AppColors.sandWarmGold
-                              : AppColors.deepForestOlive,
+                          color: bookmarked ? AppColors.goldLight : titleColor,
                         ),
                       ),
                       IconButton.filledTonal(
@@ -405,9 +424,9 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
                             ),
                           );
                         },
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.share_outlined,
-                          color: AppColors.deepForestOlive,
+                          color: titleColor,
                         ),
                       ),
                     ],
@@ -425,21 +444,23 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
                     const SizedBox(height: 6),
                     Text(
                       tafsir,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
                         height: 1.75,
-                        color: AppColors.darkCharcoal,
+                        color: textColor,
                       ),
                     ),
                   ],
                   if (translation != null) ...[
                     const SizedBox(height: 14),
-                    const Text(
+                    Text(
                       'Sahih International Translation',
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.calmSageGreen,
+                        color: night
+                            ? AppColors.sageLight
+                            : AppColors.calmSageGreen,
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -447,11 +468,11 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
                       textDirection: TextDirection.ltr,
                       child: Text(
                         translation,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'Inter',
                           fontSize: 13.5,
                           height: 1.6,
-                          color: AppColors.mutedOlive,
+                          color: mutedColor,
                         ),
                       ),
                     ),

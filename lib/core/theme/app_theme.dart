@@ -131,4 +131,99 @@ class AppTheme {
       ),
     );
   }
+
+  static ThemeData buildDarkTheme({required bool isArabic}) {
+    final fontFamily = isArabic ? 'Tajawal' : 'Inter';
+    final baseTextTheme = ThemeData.dark().textTheme.apply(
+          fontFamily: fontFamily,
+          bodyColor: AppColors.nightText,
+          displayColor: AppColors.nightText,
+        );
+
+    return ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.dark,
+      fontFamily: fontFamily,
+      scaffoldBackgroundColor: AppColors.nightBg,
+      colorScheme: const ColorScheme.dark(
+        primary: AppColors.goldLight,
+        onPrimary: AppColors.deepForestOliveDark,
+        secondary: AppColors.mutedChampagneGold,
+        onSecondary: AppColors.deepForestOliveDark,
+        tertiary: AppColors.sageLight,
+        surface: AppColors.nightCard,
+        onSurface: AppColors.nightText,
+        surfaceContainerHighest: AppColors.nightCardElevated,
+        outline: AppColors.goldHairline,
+      ),
+      textTheme: baseTextTheme.copyWith(
+        headlineLarge: baseTextTheme.headlineLarge?.copyWith(
+          fontWeight: FontWeight.w800,
+          color: AppColors.goldLight,
+        ),
+        headlineMedium: baseTextTheme.headlineMedium?.copyWith(
+          fontWeight: FontWeight.w700,
+          color: AppColors.goldLight,
+        ),
+        titleLarge: baseTextTheme.titleLarge?.copyWith(
+          fontWeight: FontWeight.w700,
+          color: AppColors.nightText,
+        ),
+        titleMedium: baseTextTheme.titleMedium?.copyWith(
+          fontWeight: FontWeight.w700,
+          color: AppColors.nightText,
+        ),
+        bodyMedium: baseTextTheme.bodyMedium?.copyWith(
+          color: AppColors.nightText,
+          height: 1.5,
+        ),
+        bodySmall: baseTextTheme.bodySmall?.copyWith(
+          color: AppColors.nightMuted,
+        ),
+      ),
+      appBarTheme: const AppBarTheme(
+        backgroundColor: AppColors.nightBg,
+        foregroundColor: AppColors.goldLight,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: true,
+        systemOverlayStyle: SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: Brightness.light,
+          statusBarBrightness: Brightness.dark,
+        ),
+      ),
+      cardTheme: CardThemeData(
+        color: AppColors.nightCard,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: const BorderSide(color: AppColors.goldHairline, width: 0.8),
+        ),
+      ),
+      dividerTheme: const DividerThemeData(
+        color: AppColors.goldHairline,
+        thickness: 0.8,
+        space: 1,
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: AppColors.nightCardElevated,
+        contentTextStyle: TextStyle(
+          fontFamily: fontFamily,
+          color: AppColors.nightText,
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
+        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        behavior: SnackBarBehavior.floating,
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: AppColors.nightCard,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+      ),
+    );
+  }
 }

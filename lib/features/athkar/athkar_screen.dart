@@ -34,7 +34,12 @@ class AthkarScreen extends StatelessWidget {
     }
   }
 
-  Color _tileTint(int index) {
+  Color _tileTint(int index, bool isDark) {
+    if (isDark) {
+      return (index == 0 || index == 3 || index == 4)
+          ? AppColors.nightChipSand
+          : AppColors.nightChipSage;
+    }
     return (index == 0 || index == 3 || index == 4)
         ? AppColors.pastelSand
         : AppColors.pastelSage;
@@ -44,6 +49,10 @@ class AthkarScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsProvider>();
     final isAr = settings.isArabic;
+    final isDark = settings.isDarkMode;
+    final titleColor = isDark ? AppColors.goldLight : AppColors.deepForestOlive;
+    final textColor = isDark ? AppColors.nightText : AppColors.deepForestOlive;
+    final mutedColor = isDark ? AppColors.nightMuted : AppColors.mutedOlive;
     final athkar = context.watch<AthkarProvider>();
     final target = athkar.tasbihTarget > 0 ? athkar.tasbihTarget : 33;
     final tasbihProgress =
@@ -66,25 +75,31 @@ class AthkarScreen extends StatelessWidget {
                   children: [
                     Text(
                       isAr ? 'الأذكار والأدعية' : 'Athkar & Duas',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'Amiri',
                         fontSize: 28,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.deepForestOlive,
+                        color: titleColor,
                       ),
                     ),
                     Text(
                       isAr
                           ? 'من حصن المسلم وصحيحي البخاري ومسلم'
                           : 'Verified from Hisn al-Muslim, Bukhari & Muslim',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: AppColors.mutedOlive,
+                        color: mutedColor,
                       ),
                     ),
                   ],
                 ),
               ),
+              DarkModeToggleButton(
+                isDark: isDark,
+                tooltip: isAr ? 'الوضع الليلي' : 'Dark Mode',
+                onToggle: settings.toggleDarkMode,
+              ),
+              const SizedBox(width: 6),
               LanguageTogglePill(
                 isArabic: isAr,
                 onToggle: () async {
@@ -96,7 +111,7 @@ class AthkarScreen extends StatelessWidget {
           ),
           const SizedBox(height: 16),
 
-          // 2-Column Soft Pastel Sage & Sand Category Grid (matching reference!)
+          // 2-Column Soft Pastel Sage & Sand Category Grid (dark emerald tinted in Dark Mode)
           GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
@@ -110,7 +125,7 @@ class AthkarScreen extends StatelessWidget {
             itemBuilder: (context, index) {
               final DhikrCategory category = AthkarRepository.categories[index];
               final pct = athkar.categoryPercent(category.id);
-              final tint = _tileTint(index);
+              final tint = _tileTint(index, isDark);
 
               return Material(
                 color: tint,
@@ -127,7 +142,8 @@ class AthkarScreen extends StatelessWidget {
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(
-                        color: AppColors.sandWarmGold.withValues(alpha: 0.35),
+                        color: AppColors.sandWarmGold
+                            .withValues(alpha: isDark ? 0.28 : 0.35),
                         width: 0.9,
                       ),
                     ),
@@ -142,8 +158,12 @@ class AthkarScreen extends StatelessWidget {
                               _iconFor(category.iconKey),
                               size: 32,
                               color: index.isEven
-                                  ? AppColors.sandWarmGold
-                                  : AppColors.calmSageGreen,
+                                  ? (isDark
+                                      ? AppColors.goldLight
+                                      : AppColors.sandWarmGold)
+                                  : (isDark
+                                      ? AppColors.sageLight
+                                      : AppColors.calmSageGreen),
                             ),
                             Text(
                               isAr
@@ -153,8 +173,10 @@ class AthkarScreen extends StatelessWidget {
                                 fontSize: 11,
                                 fontWeight: FontWeight.w800,
                                 color: pct == 100
-                                    ? AppColors.successEmerald
-                                    : AppColors.mutedOlive,
+                                    ? (isDark
+                                        ? const Color(0xFF7BE0A2)
+                                        : AppColors.successEmerald)
+                                    : mutedColor,
                               ),
                             ),
                           ],
@@ -165,10 +187,10 @@ class AthkarScreen extends StatelessWidget {
                           textAlign: TextAlign.center,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14.5,
                             fontWeight: FontWeight.w800,
-                            color: AppColors.deepForestOlive,
+                            color: textColor,
                           ),
                         ),
                         const SizedBox(height: 6),
@@ -177,12 +199,18 @@ class AthkarScreen extends StatelessWidget {
                           child: LinearProgressIndicator(
                             value: athkar.categoryProgress(category.id),
                             minHeight: 4,
-                            backgroundColor:
-                                AppColors.deepForestOlive.withValues(alpha: 0.10),
+                            backgroundColor: isDark
+                                ? Colors.white.withValues(alpha: 0.12)
+                                : AppColors.deepForestOlive
+                                    .withValues(alpha: 0.10),
                             valueColor: AlwaysStoppedAnimation<Color>(
                               pct == 100
-                                  ? AppColors.successEmerald
-                                  : AppColors.sandWarmGold,
+                                  ? (isDark
+                                      ? const Color(0xFF7BE0A2)
+                                      : AppColors.successEmerald)
+                                  : (isDark
+                                      ? AppColors.goldLight
+                                      : AppColors.sandWarmGold),
                             ),
                           ),
                         ),
@@ -196,27 +224,28 @@ class AthkarScreen extends StatelessWidget {
 
           const SizedBox(height: 18),
 
-          // Interactive Inline Digital Tasbih Widget Card (matching reference!)
+          // Interactive Inline Digital Tasbih Widget Card
           SakinaCard(
-            color: AppColors.softCardElevated,
             borderRadius: 22,
             padding: const EdgeInsets.all(16),
             child: Column(
               children: [
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.touch_app_rounded,
                       size: 18,
-                      color: AppColors.sandWarmGold,
+                      color: isDark
+                          ? AppColors.goldLight
+                          : AppColors.sandWarmGold,
                     ),
                     const SizedBox(width: 6),
                     Text(
                       isAr ? 'المسبحة الإلكترونية' : 'Digital Tasbih',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.deepForestOlive,
+                        color: textColor,
                       ),
                     ),
                     const Spacer(),
@@ -227,10 +256,10 @@ class AthkarScreen extends StatelessWidget {
                         HapticFeedback.mediumImpact();
                         athkar.resetTasbih();
                       },
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.refresh_rounded,
                         size: 19,
-                        color: AppColors.mutedOlive,
+                        color: mutedColor,
                       ),
                     ),
                     IconButton(
@@ -239,10 +268,10 @@ class AthkarScreen extends StatelessWidget {
                       onPressed: () => Navigator.of(context).push(
                         MaterialPageRoute(builder: (_) => const TasbihScreen()),
                       ),
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.open_in_full_rounded,
                         size: 18,
-                        color: AppColors.deepForestOlive,
+                        color: titleColor,
                       ),
                     ),
                   ],
@@ -252,11 +281,11 @@ class AthkarScreen extends StatelessWidget {
                   isAr
                       ? '${ArabicUtils.formatInt(athkar.tasbihCount)} / ${ArabicUtils.formatInt(target)}'
                       : '${athkar.tasbihCount} / $target',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'Inter',
                     fontSize: 28,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.deepForestOlive,
+                    color: titleColor,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -265,10 +294,10 @@ class AthkarScreen extends StatelessWidget {
                       ? athkar.activePreset.phraseAr
                       : athkar.activePreset.phraseEn,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'Amiri',
                     fontSize: 16,
-                    color: AppColors.mutedOlive,
+                    color: mutedColor,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -276,8 +305,12 @@ class AthkarScreen extends StatelessWidget {
                   children: [
                     FilledButton(
                       style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.deepForestOlive,
-                        foregroundColor: AppColors.warmOffWhite,
+                        backgroundColor: isDark
+                            ? AppColors.goldLight
+                            : AppColors.deepForestOlive,
+                        foregroundColor: isDark
+                            ? AppColors.deepForestOliveDark
+                            : AppColors.warmOffWhite,
                         padding: const EdgeInsets.symmetric(
                             horizontal: 22, vertical: 10),
                         shape: RoundedRectangleBorder(
@@ -311,9 +344,13 @@ class AthkarScreen extends StatelessWidget {
                         child: LinearProgressIndicator(
                           value: displayProgress,
                           minHeight: 7,
-                          backgroundColor: AppColors.softSand,
-                          valueColor: const AlwaysStoppedAnimation<Color>(
-                            AppColors.sandWarmGold,
+                          backgroundColor: isDark
+                              ? Colors.white.withValues(alpha: 0.12)
+                              : AppColors.softSand,
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            isDark
+                                ? AppColors.goldLight
+                                : AppColors.sandWarmGold,
                           ),
                         ),
                       ),

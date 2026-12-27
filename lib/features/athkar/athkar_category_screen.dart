@@ -25,7 +25,12 @@ class _AthkarCategoryScreenState extends State<AthkarCategoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isAr = context.watch<SettingsProvider>().isArabic;
+    final settings = context.watch<SettingsProvider>();
+    final isAr = settings.isArabic;
+    final isDark = settings.isDarkMode;
+    final titleColor = isDark ? AppColors.goldLight : AppColors.deepForestOlive;
+    final textColor = isDark ? AppColors.nightText : AppColors.darkCharcoal;
+    final mutedColor = isDark ? AppColors.nightMuted : AppColors.mutedOlive;
     final athkar = context.watch<AthkarProvider>();
     final items = AthkarRepository.itemsForCategory(widget.category.id);
     final pct = athkar.categoryPercent(widget.category.id);
@@ -41,6 +46,13 @@ class _AthkarCategoryScreenState extends State<AthkarCategoryScreen> {
           ),
         ),
         actions: [
+          IconButton(
+            tooltip: isAr ? 'الوضع الليلي' : 'Dark Mode',
+            onPressed: settings.toggleDarkMode,
+            icon: Icon(
+              isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+            ),
+          ),
           IconButton(
             tooltip: isAr ? 'إعادة تعيين العداد' : 'Reset category',
             onPressed: () {
@@ -63,12 +75,17 @@ class _AthkarCategoryScreenState extends State<AthkarCategoryScreen> {
                     child: LinearProgressIndicator(
                       value: athkar.categoryProgress(widget.category.id),
                       minHeight: 7,
-                      backgroundColor:
-                          AppColors.calmSageGreen.withValues(alpha: 0.16),
+                      backgroundColor: isDark
+                          ? Colors.white.withValues(alpha: 0.12)
+                          : AppColors.calmSageGreen.withValues(alpha: 0.16),
                       valueColor: AlwaysStoppedAnimation<Color>(
                         pct == 100
-                            ? AppColors.successEmerald
-                            : AppColors.mutedChampagneGold,
+                            ? (isDark
+                                ? const Color(0xFF7BE0A2)
+                                : AppColors.successEmerald)
+                            : (isDark
+                                ? AppColors.goldLight
+                                : AppColors.mutedChampagneGold),
                       ),
                     ),
                   ),
@@ -76,9 +93,9 @@ class _AthkarCategoryScreenState extends State<AthkarCategoryScreen> {
                 const SizedBox(width: 12),
                 Text(
                   isAr ? '${ArabicUtils.formatInt(pct)}٪' : '$pct%',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w800,
-                    color: AppColors.deepForestOlive,
+                    color: titleColor,
                   ),
                 ),
               ],
@@ -99,8 +116,12 @@ class _AthkarCategoryScreenState extends State<AthkarCategoryScreen> {
                   padding: const EdgeInsets.only(bottom: 14),
                   child: SakinaCard(
                     color: done
-                        ? AppColors.calmSageGreen.withValues(alpha: 0.10)
-                        : AppColors.softCardElevated,
+                        ? (isDark
+                            ? AppColors.nightChipSage
+                            : AppColors.calmSageGreen.withValues(alpha: 0.10))
+                        : (isDark
+                            ? AppColors.nightCard
+                            : AppColors.softCardElevated),
                     borderRadius: 22,
                     padding: const EdgeInsets.all(16),
                     onTap: () async {
@@ -129,10 +150,10 @@ class _AthkarCategoryScreenState extends State<AthkarCategoryScreen> {
                                   item.reference,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w700,
-                                    color: AppColors.deepForestOlive,
+                                    color: titleColor,
                                   ),
                                 ),
                               ),
@@ -154,7 +175,7 @@ class _AthkarCategoryScreenState extends State<AthkarCategoryScreen> {
                                     ? Icons.expand_less_rounded
                                     : Icons.info_outline_rounded,
                                 size: 19,
-                                color: AppColors.mutedOlive,
+                                color: mutedColor,
                               ),
                             ),
                             IconButton(
@@ -167,10 +188,10 @@ class _AthkarCategoryScreenState extends State<AthkarCategoryScreen> {
                                   ),
                                 );
                               },
-                              icon: const Icon(
+                              icon: Icon(
                                 Icons.share_outlined,
                                 size: 18,
-                                color: AppColors.mutedOlive,
+                                color: mutedColor,
                               ),
                             ),
                           ],
@@ -185,9 +206,7 @@ class _AthkarCategoryScreenState extends State<AthkarCategoryScreen> {
                               fontFamily: 'Amiri',
                               fontSize: 21,
                               height: 1.95,
-                              color: done
-                                  ? AppColors.mutedOlive
-                                  : AppColors.darkCharcoal,
+                              color: done ? mutedColor : textColor,
                             ),
                           ),
                         ),
@@ -202,7 +221,9 @@ class _AthkarCategoryScreenState extends State<AthkarCategoryScreen> {
                             child: Container(
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
-                                color: AppColors.softCardTint,
+                                color: isDark
+                                    ? AppColors.nightSurface
+                                    : AppColors.softCardTint,
                                 borderRadius: BorderRadius.circular(14),
                               ),
                               child: Column(
@@ -220,9 +241,11 @@ class _AthkarCategoryScreenState extends State<AthkarCategoryScreen> {
                                     const SizedBox(height: 3),
                                     Text(
                                       item.virtue(isArabic: isAr),
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 12.5,
-                                        color: AppColors.deepForestOlive,
+                                        color: isDark
+                                            ? AppColors.nightText
+                                            : AppColors.deepForestOlive,
                                         height: 1.5,
                                       ),
                                     ),
@@ -232,10 +255,10 @@ class _AthkarCategoryScreenState extends State<AthkarCategoryScreen> {
                                     textDirection: TextDirection.ltr,
                                     child: Text(
                                       item.englishText,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontFamily: 'Inter',
                                         fontSize: 12.5,
-                                        color: AppColors.mutedOlive,
+                                        color: mutedColor,
                                         height: 1.5,
                                       ),
                                     ),
@@ -260,8 +283,10 @@ class _AthkarCategoryScreenState extends State<AthkarCategoryScreen> {
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
                                   color: done
-                                      ? AppColors.successEmerald
-                                      : AppColors.mutedOlive,
+                                      ? (isDark
+                                          ? const Color(0xFF7BE0A2)
+                                          : AppColors.successEmerald)
+                                      : mutedColor,
                                 ),
                               ),
                             ),
@@ -271,7 +296,9 @@ class _AthkarCategoryScreenState extends State<AthkarCategoryScreen> {
                               decoration: BoxDecoration(
                                 color: done
                                     ? AppColors.successEmerald
-                                    : AppColors.deepForestOlive,
+                                    : (isDark
+                                        ? AppColors.goldLight
+                                        : AppColors.deepForestOlive),
                                 borderRadius: BorderRadius.circular(20),
                               ),
                               child: Row(
@@ -287,8 +314,10 @@ class _AthkarCategoryScreenState extends State<AthkarCategoryScreen> {
                                   ],
                                   Text(
                                     '${ArabicUtils.formatInt(current, arabic: isAr)} / ${ArabicUtils.formatInt(item.targetCount, arabic: isAr)}',
-                                    style: const TextStyle(
-                                      color: AppColors.pureWhite,
+                                    style: TextStyle(
+                                      color: (!done && isDark)
+                                          ? AppColors.deepForestOliveDark
+                                          : AppColors.pureWhite,
                                       fontWeight: FontWeight.w800,
                                       fontSize: 13,
                                     ),

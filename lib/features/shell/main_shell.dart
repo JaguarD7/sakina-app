@@ -107,7 +107,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final isAr = context.watch<SettingsProvider>().isArabic;
+    final settings = context.watch<SettingsProvider>();
+    final isAr = settings.isArabic;
+    final isDark = settings.isDarkMode;
 
     final screens = [
       HomeScreen(onNavigateTab: _switchTab),
@@ -145,6 +147,12 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       ),
     ];
 
+    final activeFg = isDark ? AppColors.goldLight : AppColors.deepForestOlive;
+    final inactiveFg = isDark ? AppColors.nightMuted : AppColors.mutedOlive;
+    final activePill = isDark
+        ? AppColors.goldLight.withValues(alpha: 0.16)
+        : AppColors.pastelSage.withValues(alpha: 0.72);
+
     return Scaffold(
       body: IndexedStack(
         index: _selectedIndex,
@@ -152,13 +160,20 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
-          color: AppColors.softCardElevated,
-          border: const Border(
-            top: BorderSide(color: AppColors.goldHairline, width: 0.9),
+          color: isDark ? AppColors.nightCard : AppColors.softCardElevated,
+          border: Border(
+            top: BorderSide(
+              color: isDark
+                  ? AppColors.sandWarmGold.withValues(alpha: 0.35)
+                  : AppColors.goldHairline,
+              width: 0.9,
+            ),
           ),
           boxShadow: [
             BoxShadow(
-              color: AppColors.deepForestOlive.withValues(alpha: 0.06),
+              color: isDark
+                  ? Colors.black.withValues(alpha: 0.32)
+                  : AppColors.deepForestOlive.withValues(alpha: 0.06),
               blurRadius: 16,
               offset: const Offset(0, -3),
             ),
@@ -182,9 +197,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                       curve: Curves.easeOutCubic,
                       padding: const EdgeInsets.symmetric(vertical: 6),
                       decoration: BoxDecoration(
-                        color: active
-                            ? AppColors.pastelSage.withValues(alpha: 0.72)
-                            : Colors.transparent,
+                        color: active ? activePill : Colors.transparent,
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: Column(
@@ -193,9 +206,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                           Icon(
                             active ? item.activeIcon : item.icon,
                             size: 22,
-                            color: active
-                                ? AppColors.deepForestOlive
-                                : AppColors.mutedOlive,
+                            color: active ? activeFg : inactiveFg,
                           ),
                           const SizedBox(height: 2),
                           Text(
@@ -206,9 +217,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                               fontSize: 10.5,
                               fontWeight:
                                   active ? FontWeight.w800 : FontWeight.w500,
-                              color: active
-                                  ? AppColors.deepForestOlive
-                                  : AppColors.mutedOlive,
+                              color: active ? activeFg : inactiveFg,
                             ),
                           ),
                         ],

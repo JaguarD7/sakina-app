@@ -26,6 +26,11 @@ class SettingsScreen extends StatelessWidget {
     final athkar = context.watch<AthkarProvider>();
     final updater = context.watch<UpdateProvider>();
     final isAr = settings.isArabic;
+    final isDark = settings.isDarkMode;
+    final titleColor = isDark ? AppColors.goldLight : AppColors.deepForestOlive;
+    final textColor = isDark ? AppColors.nightText : AppColors.deepForestOlive;
+    final mutedColor = isDark ? AppColors.nightMuted : AppColors.mutedOlive;
+    final fieldFill = isDark ? AppColors.nightSurface : AppColors.warmOffWhite;
 
     return SafeArea(
       child: ListView(
@@ -37,14 +42,20 @@ class SettingsScreen extends StatelessWidget {
               Expanded(
                 child: Text(
                   isAr ? 'المزيد والإعدادات' : 'More & Settings',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'Amiri',
                     fontSize: 28,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.deepForestOlive,
+                    color: titleColor,
                   ),
                 ),
               ),
+              DarkModeToggleButton(
+                isDark: isDark,
+                tooltip: isAr ? 'الوضع الليلي' : 'Dark Mode',
+                onToggle: settings.toggleDarkMode,
+              ),
+              const SizedBox(width: 6),
               LanguageTogglePill(
                 isArabic: isAr,
                 onToggle: () async {
@@ -69,20 +80,27 @@ class SettingsScreen extends StatelessWidget {
             padding: const EdgeInsets.all(14),
             child: Row(
               children: [
-                const Icon(Icons.language_rounded, color: AppColors.deepForestOlive),
+                Icon(Icons.language_rounded, color: titleColor),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     isAr ? 'لغة التطبيق' : 'App Language',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
+                    style: TextStyle(fontWeight: FontWeight.w700, color: textColor),
                   ),
                 ),
                 ChoiceChip(
                   label: const Text('العربية'),
                   selected: isAr,
-                  selectedColor: AppColors.deepForestOlive,
+                  selectedColor:
+                      isDark ? AppColors.goldLight : AppColors.deepForestOlive,
+                  backgroundColor:
+                      isDark ? AppColors.nightSurface : AppColors.softCardTint,
                   labelStyle: TextStyle(
-                    color: isAr ? AppColors.pureWhite : AppColors.darkCharcoal,
+                    color: isAr
+                        ? (isDark
+                            ? AppColors.deepForestOliveDark
+                            : AppColors.pureWhite)
+                        : textColor,
                     fontWeight: FontWeight.w700,
                   ),
                   onSelected: (_) async {
@@ -98,9 +116,16 @@ class SettingsScreen extends StatelessWidget {
                 ChoiceChip(
                   label: const Text('English'),
                   selected: !isAr,
-                  selectedColor: AppColors.deepForestOlive,
+                  selectedColor:
+                      isDark ? AppColors.goldLight : AppColors.deepForestOlive,
+                  backgroundColor:
+                      isDark ? AppColors.nightSurface : AppColors.softCardTint,
                   labelStyle: TextStyle(
-                    color: !isAr ? AppColors.pureWhite : AppColors.darkCharcoal,
+                    color: !isAr
+                        ? (isDark
+                            ? AppColors.deepForestOliveDark
+                            : AppColors.pureWhite)
+                        : textColor,
                     fontWeight: FontWeight.w700,
                   ),
                   onSelected: (_) async {
@@ -118,6 +143,67 @@ class SettingsScreen extends StatelessWidget {
 
           const SizedBox(height: 18),
 
+          // Appearance (Light / Dark Mode)
+          _SettingsHeader(
+            isAr ? 'المظهر والوضع الليلي' : 'Appearance & Dark Mode',
+          ),
+          const SizedBox(height: 8),
+          SakinaCard(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                Icon(
+                  isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
+                  color: titleColor,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    isAr ? 'مظهر التطبيق' : 'App Theme',
+                    style: TextStyle(fontWeight: FontWeight.w700, color: textColor),
+                  ),
+                ),
+                ChoiceChip(
+                  avatar: Icon(
+                    Icons.light_mode_rounded,
+                    size: 16,
+                    color: !isDark ? AppColors.pureWhite : mutedColor,
+                  ),
+                  label: Text(isAr ? 'فاتح' : 'Light'),
+                  selected: !isDark,
+                  selectedColor: AppColors.deepForestOlive,
+                  backgroundColor:
+                      isDark ? AppColors.nightSurface : AppColors.softCardTint,
+                  labelStyle: TextStyle(
+                    color: !isDark ? AppColors.pureWhite : textColor,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  onSelected: (_) => settings.setDarkMode(false),
+                ),
+                const SizedBox(width: 8),
+                ChoiceChip(
+                  avatar: Icon(
+                    Icons.dark_mode_rounded,
+                    size: 16,
+                    color: isDark ? AppColors.deepForestOliveDark : mutedColor,
+                  ),
+                  label: Text(isAr ? 'داكن' : 'Dark'),
+                  selected: isDark,
+                  selectedColor: AppColors.goldLight,
+                  backgroundColor:
+                      isDark ? AppColors.nightSurface : AppColors.softCardTint,
+                  labelStyle: TextStyle(
+                    color: isDark ? AppColors.deepForestOliveDark : textColor,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  onSelected: (_) => settings.setDarkMode(true),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 18),
+
           // Calculation Method
           _SettingsHeader(isAr ? 'حساب المواقيت والتقويم الهجري' : 'Prayer & Hijri Calendar'),
           const SizedBox(height: 8),
@@ -128,19 +214,30 @@ class SettingsScreen extends StatelessWidget {
               children: [
                 Text(
                   isAr ? 'طريقة الحساب' : 'Calculation Method',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w700,
-                    color: AppColors.deepForestOlive,
+                    color: textColor,
                   ),
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
                   initialValue: settings.calculationMethod.id,
                   isExpanded: true,
+                  dropdownColor:
+                      isDark ? AppColors.nightCardElevated : AppColors.warmOffWhite,
+                  style: TextStyle(
+                    fontFamily: isAr ? 'Tajawal' : 'Inter',
+                    color: textColor,
+                    fontSize: 13.5,
+                  ),
                   decoration: InputDecoration(
                     filled: true,
-                    fillColor: AppColors.warmOffWhite,
+                    fillColor: fieldFill,
                     border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: const BorderSide(color: AppColors.goldHairline),
+                    ),
+                    enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
                       borderSide: const BorderSide(color: AppColors.goldHairline),
                     ),
@@ -153,7 +250,7 @@ class SettingsScreen extends StatelessWidget {
                             child: Text(
                               m.label(isArabic: isAr),
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 13.5),
+                              style: TextStyle(fontSize: 13.5, color: textColor),
                             ),
                           ))
                       .toList(),
@@ -174,9 +271,9 @@ class SettingsScreen extends StatelessWidget {
                         children: [
                           Text(
                             isAr ? 'تعديل التاريخ الهجري' : 'Hijri Date Offset',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.w700,
-                              color: AppColors.deepForestOlive,
+                              color: textColor,
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -200,17 +297,16 @@ class SettingsScreen extends StatelessWidget {
                         await settings.setHijriOffset(settings.hijriOffsetDays - 1);
                         await prayer.syncWidgetNow();
                       },
-                      icon: const Icon(Icons.remove_rounded,
-                          color: AppColors.deepForestOlive),
+                      icon: Icon(Icons.remove_rounded, color: titleColor),
                     ),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       child: Text(
                         '${settings.hijriOffsetDays > 0 ? '+' : ''}${ArabicUtils.formatInt(settings.hijriOffsetDays, arabic: isAr)}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
-                          color: AppColors.deepForestOlive,
+                          color: titleColor,
                         ),
                       ),
                     ),
@@ -223,8 +319,7 @@ class SettingsScreen extends StatelessWidget {
                         await settings.setHijriOffset(settings.hijriOffsetDays + 1);
                         await prayer.syncWidgetNow();
                       },
-                      icon: const Icon(Icons.add_rounded,
-                          color: AppColors.deepForestOlive),
+                      icon: Icon(Icons.add_rounded, color: titleColor),
                     ),
                   ],
                 ),
@@ -252,15 +347,13 @@ class SettingsScreen extends StatelessWidget {
                     selected
                         ? Icons.radio_button_checked_rounded
                         : Icons.radio_button_off_rounded,
-                    color: selected
-                        ? AppColors.mutedChampagneGold
-                        : AppColors.mutedOlive,
+                    color: selected ? AppColors.goldLight : mutedColor,
                   ),
                   title: Text(
                     isAr ? qari.nameAr : qari.nameEn,
                     style: TextStyle(
                       fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
-                      color: AppColors.deepForestOlive,
+                      color: textColor,
                     ),
                   ),
                   trailing: IconButton(
@@ -278,8 +371,10 @@ class SettingsScreen extends StatelessWidget {
                           : Icons.play_circle_outline_rounded,
                       color: quran.isSurahPlaying(1) &&
                               settings.qari.id == qari.id
-                          ? AppColors.sandWarmGold
-                          : AppColors.calmSageGreen,
+                          ? AppColors.goldLight
+                          : (isDark
+                              ? AppColors.sageLight
+                              : AppColors.calmSageGreen),
                     ),
                   ),
                   onTap: () => settings.setQari(qari.id),
@@ -302,9 +397,9 @@ class SettingsScreen extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.system_update_rounded,
-                      color: AppColors.deepForestOlive,
+                      color: titleColor,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -315,9 +410,9 @@ class SettingsScreen extends StatelessWidget {
                             isAr
                                 ? 'الإصدار الحالي: ${updater.currentVersionName}'
                                 : 'Current Version: ${updater.currentVersionName}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.w800,
-                              color: AppColors.deepForestOlive,
+                              color: textColor,
                             ),
                           ),
                           Text(
@@ -325,9 +420,9 @@ class SettingsScreen extends StatelessWidget {
                                 (isAr
                                     ? 'يفحص التطبيق التحديثات الجديدة تلقائياً عند التشغيل'
                                     : 'Checks automatically for new updates on launch'),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              color: AppColors.mutedOlive,
+                              color: mutedColor,
                             ),
                           ),
                         ],
@@ -340,17 +435,19 @@ class SettingsScreen extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: AppColors.pastelSand,
+                      color: isDark
+                          ? AppColors.nightSurface
+                          : AppColors.pastelSand,
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Text(
                       isAr
                           ? 'الجديد في ${updater.latestRelease!.versionName}:\n${updater.latestRelease!.changelogAr}'
                           : 'What\'s new in ${updater.latestRelease!.versionName}:\n${updater.latestRelease!.changelogEn}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
                         height: 1.5,
-                        color: AppColors.deepForestOlive,
+                        color: textColor,
                       ),
                     ),
                   ),
@@ -362,9 +459,11 @@ class SettingsScreen extends StatelessWidget {
                     child: LinearProgressIndicator(
                       value: updater.downloadProgress / 100.0,
                       minHeight: 7,
-                      backgroundColor: AppColors.softSand,
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        AppColors.deepForestOlive,
+                      backgroundColor: isDark
+                          ? Colors.white.withValues(alpha: 0.12)
+                          : AppColors.softSand,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        isDark ? AppColors.goldLight : AppColors.deepForestOlive,
                       ),
                     ),
                   ),
@@ -374,10 +473,10 @@ class SettingsScreen extends StatelessWidget {
                         ? 'جارٍ التنزيل: ${ArabicUtils.formatInt(updater.downloadProgress)}٪'
                         : 'Downloading: ${updater.downloadProgress}%',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.deepForestOlive,
+                      color: titleColor,
                     ),
                   ),
                 ],
@@ -387,7 +486,7 @@ class SettingsScreen extends StatelessWidget {
                     Expanded(
                       child: OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.deepForestOlive,
+                          foregroundColor: titleColor,
                           side: const BorderSide(color: AppColors.sandWarmGold),
                           padding: const EdgeInsets.symmetric(vertical: 11),
                           shape: RoundedRectangleBorder(
@@ -415,8 +514,12 @@ class SettingsScreen extends StatelessWidget {
                       Expanded(
                         child: FilledButton.icon(
                           style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.deepForestOlive,
-                            foregroundColor: AppColors.goldLight,
+                            backgroundColor: isDark
+                                ? AppColors.goldLight
+                                : AppColors.deepForestOlive,
+                            foregroundColor: isDark
+                                ? AppColors.deepForestOliveDark
+                                : AppColors.goldLight,
                             padding: const EdgeInsets.symmetric(vertical: 11),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14),
@@ -449,9 +552,9 @@ class SettingsScreen extends StatelessWidget {
                 SwitchListTile(
                   title: Text(
                     isAr ? 'اهتزاز المسبحة والأذكار' : 'Tasbih Haptic Feedback',
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+                    style: TextStyle(fontWeight: FontWeight.w600, color: textColor),
                   ),
-                  activeThumbColor: AppColors.mutedChampagneGold,
+                  activeThumbColor: AppColors.goldLight,
                   value: settings.tasbihHapticsEnabled,
                   onChanged: settings.setTasbihHaptics,
                 ),
@@ -459,23 +562,23 @@ class SettingsScreen extends StatelessWidget {
                 SwitchListTile(
                   title: Text(
                     isAr ? 'صوت نقر المسبحة' : 'Tasbih Click Sound',
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+                    style: TextStyle(fontWeight: FontWeight.w600, color: textColor),
                   ),
-                  activeThumbColor: AppColors.mutedChampagneGold,
+                  activeThumbColor: AppColors.goldLight,
                   value: settings.tasbihSoundEnabled,
                   onChanged: settings.setTasbihSound,
                 ),
                 const Divider(indent: 16, endIndent: 16),
                 ListTile(
-                  leading: const Icon(
+                  leading: Icon(
                     Icons.notifications_active_outlined,
-                    color: AppColors.deepForestOlive,
+                    color: titleColor,
                   ),
                   title: Text(
                     isAr ? 'إرسال تنبيه صلاة تجريبي' : 'Send Test Prayer Alert',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
+                    style: TextStyle(fontWeight: FontWeight.w700, color: textColor),
                   ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
+                  trailing: Icon(Icons.chevron_right_rounded, color: mutedColor),
                   onTap: () async {
                     await context
                         .read<NotificationService>()
@@ -593,7 +696,9 @@ class SettingsScreen extends StatelessWidget {
                     borderRadius: BorderRadius.circular(14),
                     boxShadow: [
                       BoxShadow(
-                        color: AppColors.deepForestOlive.withValues(alpha: 0.16),
+                        color: isDark
+                            ? Colors.black.withValues(alpha: 0.35)
+                            : AppColors.deepForestOlive.withValues(alpha: 0.16),
                         blurRadius: 10,
                         offset: const Offset(0, 4),
                       ),
@@ -605,19 +710,19 @@ class SettingsScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 10),
-                const Text(
+                Text(
                   '${AppStrings.appNameAr} • ${AppStrings.appNameEn}',
                   style: TextStyle(
                     fontFamily: 'Amiri',
                     fontSize: 22,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.deepForestOlive,
+                    color: titleColor,
                   ),
                 ),
                 const SizedBox(height: 4),
-                Text(
+                const Text(
                   AppStrings.taglineAr,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'Amiri',
                     fontSize: 15,
                     color: AppColors.sandWarmGold,
@@ -629,9 +734,9 @@ class SettingsScreen extends StatelessWidget {
                       ? 'المصادر المعتمدة: مجمع الملك فهد • Tanzil.net • حصن المسلم • البخاري ومسلم • AlAdhan'
                       : 'Sources: King Fahd Complex • Tanzil.net • Hisn al-Muslim • Bukhari & Muslim • AlAdhan',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
-                    color: AppColors.mutedOlive,
+                    color: mutedColor,
                   ),
                 ),
               ],
@@ -650,12 +755,13 @@ class _SettingsHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Text(
       text,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 13.5,
         fontWeight: FontWeight.w800,
-        color: AppColors.calmSageGreen,
+        color: isDark ? AppColors.goldLight : AppColors.calmSageGreen,
       ),
     );
   }

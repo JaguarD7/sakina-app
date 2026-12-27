@@ -32,9 +32,13 @@ class AppColors {
   static const Color pureWhite = Color(0xFFFFFFFF);
   static const Color whiteMuted = Color(0xCCFDFBF7);
 
-  // Night Reading Mode Palette
+  // Night Reading Mode & Full-App Dark Mode Palette
   static const Color nightBg = Color(0xFF121C16);
+  static const Color nightSurface = Color(0xFF16231B);
   static const Color nightCard = Color(0xFF1B2920);
+  static const Color nightCardElevated = Color(0xFF213328);
+  static const Color nightChipSage = Color(0xFF1D3125);
+  static const Color nightChipSand = Color(0xFF272C21);
   static const Color nightText = Color(0xFFF5EFE2);
   static const Color nightMuted = Color(0xFFA7B5AB);
 

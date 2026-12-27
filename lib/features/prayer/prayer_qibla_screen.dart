@@ -17,7 +17,10 @@ class PrayerQiblaScreen extends StatelessWidget {
     BuildContext context,
     PrayerProvider prayer,
     bool isAr,
+    bool isDark,
   ) async {
+    final titleColor = isDark ? AppColors.goldLight : AppColors.deepForestOlive;
+    final mutedColor = isDark ? AppColors.nightMuted : AppColors.mutedOlive;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -41,10 +44,10 @@ class PrayerQiblaScreen extends StatelessWidget {
                 padding: const EdgeInsets.all(16),
                 child: Text(
                   isAr ? 'اختر المدينة' : 'Select City',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.deepForestOlive,
+                    color: titleColor,
                   ),
                 ),
               ),
@@ -62,14 +65,16 @@ class PrayerQiblaScreen extends StatelessWidget {
                       ),
                       title: Text(
                         city.label(isArabic: isAr),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.w700,
-                          color: AppColors.deepForestOlive,
+                          color: isDark
+                              ? AppColors.nightText
+                              : AppColors.deepForestOlive,
                         ),
                       ),
                       subtitle: Text(
                         isAr ? city.countryAr : city.countryEn,
-                        style: const TextStyle(color: AppColors.mutedOlive),
+                        style: TextStyle(color: mutedColor),
                       ),
                       onTap: () {
                         prayer.selectCity(city);
@@ -104,6 +109,10 @@ class PrayerQiblaScreen extends StatelessWidget {
     final settings = context.watch<SettingsProvider>();
     final prayer = context.watch<PrayerProvider>();
     final isAr = settings.isArabic;
+    final isDark = settings.isDarkMode;
+    final titleColor = isDark ? AppColors.goldLight : AppColors.deepForestOlive;
+    final textColor = isDark ? AppColors.nightText : AppColors.darkCharcoal;
+    final mutedColor = isDark ? AppColors.nightMuted : AppColors.mutedOlive;
     final nextName = prayer.nextPrayer.name;
 
     return SafeArea(
@@ -116,14 +125,20 @@ class PrayerQiblaScreen extends StatelessWidget {
               Expanded(
                 child: Text(
                   isAr ? 'المواقيت والقبلة' : 'Prayer Times & Qibla',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'Amiri',
                     fontSize: 28,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.deepForestOlive,
+                    color: titleColor,
                   ),
                 ),
               ),
+              DarkModeToggleButton(
+                isDark: isDark,
+                tooltip: isAr ? 'الوضع الليلي' : 'Dark Mode',
+                onToggle: settings.toggleDarkMode,
+              ),
+              const SizedBox(width: 6),
               LanguageTogglePill(
                 isArabic: isAr,
                 onToggle: () async {
@@ -148,9 +163,9 @@ class PrayerQiblaScreen extends StatelessWidget {
                     color: AppColors.softGoldTint,
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.location_on_rounded,
-                    color: AppColors.deepForestOlive,
+                    color: titleColor,
                     size: 20,
                   ),
                 ),
@@ -161,19 +176,21 @@ class PrayerQiblaScreen extends StatelessWidget {
                     children: [
                       Text(
                         prayer.cityName(isArabic: isAr),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w800,
-                          color: AppColors.deepForestOlive,
+                          color: isDark
+                              ? AppColors.nightText
+                              : AppColors.deepForestOlive,
                         ),
                       ),
                       Text(
                         '${settings.calculationMethod.label(isArabic: isAr)} • ${prayer.schedule.source == 'aladhan' ? (isAr ? 'محدّث' : 'Live') : (isAr ? 'فلكي محلي' : 'Offline')}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11.5,
-                          color: AppColors.mutedOlive,
+                          color: mutedColor,
                         ),
                       ),
                     ],
@@ -201,23 +218,24 @@ class PrayerQiblaScreen extends StatelessWidget {
                           );
                         },
                   icon: prayer.isRefreshing
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 18,
                           height: 18,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: AppColors.deepForestOlive,
+                            color: titleColor,
                           ),
                         )
-                      : const Icon(
+                      : Icon(
                           Icons.my_location_rounded,
-                          color: AppColors.deepForestOlive,
+                          color: titleColor,
                           size: 20,
                         ),
                 ),
                 IconButton(
                   tooltip: isAr ? 'تغيير المدينة' : 'Change City',
-                  onPressed: () => _showCityPicker(context, prayer, isAr),
+                  onPressed: () =>
+                      _showCityPicker(context, prayer, isAr, isDark),
                   icon: const Icon(
                     Icons.edit_location_alt_outlined,
                     color: AppColors.sandWarmGold,
@@ -246,18 +264,18 @@ class PrayerQiblaScreen extends StatelessWidget {
             children: [
               Text(
                 isAr ? 'مواقيت اليوم والتنبيهات' : 'Today\'s Schedule & Alerts',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 16.5,
                   fontWeight: FontWeight.w800,
-                  color: AppColors.deepForestOlive,
+                  color: titleColor,
                 ),
               ),
               const Spacer(),
               Text(
                 isAr ? 'اضغط على الجرس للتبديل' : 'Tap bell to switch',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11.5,
-                  color: AppColors.mutedOlive,
+                  color: mutedColor,
                 ),
               ),
             ],
@@ -271,8 +289,10 @@ class PrayerQiblaScreen extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 10),
               child: SakinaCard(
                 color: isNext
-                    ? AppColors.deepForestOlive
-                    : AppColors.softCardTint,
+                    ? (isDark
+                        ? AppColors.deepForestOliveMid
+                        : AppColors.deepForestOlive)
+                    : (isDark ? AppColors.nightCard : AppColors.softCardTint),
                 borderRadius: 18,
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 child: Row(
@@ -284,7 +304,10 @@ class PrayerQiblaScreen extends StatelessWidget {
                         shape: BoxShape.circle,
                         color: isNext
                             ? AppColors.mutedChampagneGold
-                            : AppColors.calmSageGreen.withValues(alpha: 0.45),
+                            : (isDark
+                                ? AppColors.sageLight.withValues(alpha: 0.55)
+                                : AppColors.calmSageGreen
+                                    .withValues(alpha: 0.45)),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -297,9 +320,7 @@ class PrayerQiblaScreen extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 15.5,
                               fontWeight: FontWeight.w700,
-                              color: isNext
-                                  ? AppColors.pureWhite
-                                  : AppColors.darkCharcoal,
+                              color: isNext ? AppColors.pureWhite : textColor,
                             ),
                           ),
                           if (isNext)
@@ -322,7 +343,7 @@ class PrayerQiblaScreen extends StatelessWidget {
                         fontWeight: FontWeight.w700,
                         color: isNext
                             ? AppColors.mutedChampagneGold
-                            : AppColors.deepForestOlive,
+                            : titleColor,
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -353,12 +374,10 @@ class PrayerQiblaScreen extends StatelessWidget {
                                 _modeIcon(mode),
                                 size: 15,
                                 color: mode == PrayerAlertMode.silent
-                                    ? (isNext
-                                        ? Colors.white54
-                                        : AppColors.mutedOlive)
+                                    ? (isNext ? Colors.white54 : mutedColor)
                                     : (isNext
                                         ? AppColors.mutedChampagneGold
-                                        : AppColors.deepForestOlive),
+                                        : titleColor),
                               ),
                               const SizedBox(width: 4),
                               Text(
@@ -368,7 +387,7 @@ class PrayerQiblaScreen extends StatelessWidget {
                                   fontWeight: FontWeight.w700,
                                   color: isNext
                                       ? AppColors.warmOffWhite
-                                      : AppColors.deepForestOlive,
+                                      : titleColor,
                                 ),
                               ),
                             ],

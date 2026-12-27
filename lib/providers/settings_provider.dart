@@ -12,7 +12,7 @@ class SettingsProvider extends ChangeNotifier {
   int _hijriOffsetDays = 0;
   String _qariId = QariVoice.available.first.id;
   double _quranFontSize = 25;
-  bool _quranNightMode = false;
+  bool _isDarkMode = false;
   bool _tasbihSoundEnabled = true;
   bool _tasbihHapticsEnabled = true;
   final Map<PrayerName, PrayerAlertMode> _alertModes = {
@@ -37,7 +37,10 @@ class SettingsProvider extends ChangeNotifier {
     _qariId = box.get('qariId', defaultValue: QariVoice.available.first.id) as String;
     _quranFontSize =
         (box.get('quranFontSize', defaultValue: 25.0) as num).toDouble().clamp(18, 38);
-    _quranNightMode = box.get('quranNightMode', defaultValue: false) as bool;
+    _isDarkMode = box.get(
+      'isDarkMode',
+      defaultValue: box.get('quranNightMode', defaultValue: false),
+    ) as bool;
     _tasbihSoundEnabled = box.get('tasbihSoundEnabled', defaultValue: true) as bool;
     _tasbihHapticsEnabled = box.get('tasbihHapticsEnabled', defaultValue: true) as bool;
 
@@ -57,7 +60,8 @@ class SettingsProvider extends ChangeNotifier {
   int get hijriOffsetDays => _hijriOffsetDays;
   QariVoice get qari => QariVoice.byId(_qariId);
   double get quranFontSize => _quranFontSize;
-  bool get quranNightMode => _quranNightMode;
+  bool get isDarkMode => _isDarkMode;
+  bool get quranNightMode => _isDarkMode;
   bool get tasbihSoundEnabled => _tasbihSoundEnabled;
   bool get tasbihHapticsEnabled => _tasbihHapticsEnabled;
   Map<PrayerName, PrayerAlertMode> get alertModes => Map.unmodifiable(_alertModes);
@@ -101,11 +105,19 @@ class SettingsProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> toggleQuranNightMode() async {
-    _quranNightMode = !_quranNightMode;
-    await _storage.settingsBox.put('quranNightMode', _quranNightMode);
+  Future<void> setDarkMode(bool enabled) async {
+    if (_isDarkMode == enabled) return;
+    _isDarkMode = enabled;
+    await Future.wait([
+      _storage.settingsBox.put('isDarkMode', enabled),
+      _storage.settingsBox.put('quranNightMode', enabled),
+    ]);
     notifyListeners();
   }
+
+  Future<void> toggleDarkMode() => setDarkMode(!_isDarkMode);
+
+  Future<void> toggleQuranNightMode() => toggleDarkMode();
 
   Future<void> setTasbihSound(bool enabled) async {
     _tasbihSoundEnabled = enabled;

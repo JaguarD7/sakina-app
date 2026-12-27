@@ -48,7 +48,12 @@ class _QuranScreenState extends State<QuranScreen>
 
   @override
   Widget build(BuildContext context) {
-    final isAr = context.watch<SettingsProvider>().isArabic;
+    final settings = context.watch<SettingsProvider>();
+    final isAr = settings.isArabic;
+    final isDark = settings.isDarkMode;
+    final titleColor = isDark ? AppColors.goldLight : AppColors.deepForestOlive;
+    final mutedColor = isDark ? AppColors.nightMuted : AppColors.mutedOlive;
+    final surfaceColor = isDark ? AppColors.nightCard : AppColors.softCardTint;
     final quran = context.watch<QuranProvider>();
 
     return SafeArea(
@@ -63,24 +68,29 @@ class _QuranScreenState extends State<QuranScreen>
                   children: [
                     Text(
                       isAr ? 'القرآن الكريم' : 'The Holy Quran',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'Amiri',
                         fontSize: 28,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.deepForestOlive,
+                        color: titleColor,
                       ),
                     ),
                     const Spacer(),
+                    DarkModeToggleButton(
+                      isDark: isDark,
+                      tooltip: isAr ? 'الوضع الليلي' : 'Dark Mode',
+                      onToggle: settings.toggleDarkMode,
+                    ),
+                    const SizedBox(width: 6),
                     LanguageTogglePill(
                       isArabic: isAr,
                       onToggle: () async {
-                        final settings = context.read<SettingsProvider>();
                         await settings.setLanguage(isAr ? 'en' : 'ar');
                         if (!context.mounted) return;
                         await context.read<QuranProvider>().syncDailyAyahWidget();
                       },
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                       decoration: BoxDecoration(
@@ -89,10 +99,10 @@ class _QuranScreenState extends State<QuranScreen>
                       ),
                       child: Text(
                         isAr ? 'حفص' : 'Hafs',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.deepForestOlive,
+                          color: titleColor,
                         ),
                       ),
                     ),
@@ -104,17 +114,20 @@ class _QuranScreenState extends State<QuranScreen>
                   controller: _searchController,
                   onChanged: (v) => setState(() => _query = v.trim()),
                   textInputAction: TextInputAction.search,
+                  style: TextStyle(
+                    color: isDark ? AppColors.nightText : AppColors.darkCharcoal,
+                  ),
                   decoration: InputDecoration(
                     hintText: isAr
                         ? 'ابحث عن سورة، جزء، أو آية...'
                         : 'Search Surah, Juz\', or Ayah...',
-                    hintStyle: const TextStyle(
-                      color: AppColors.mutedOlive,
+                    hintStyle: TextStyle(
+                      color: mutedColor,
                       fontSize: 13.5,
                     ),
-                    prefixIcon: const Icon(
+                    prefixIcon: Icon(
                       Icons.search_rounded,
-                      color: AppColors.deepForestOlive,
+                      color: titleColor,
                     ),
                     suffixIcon: _query.isNotEmpty
                         ? IconButton(
@@ -122,15 +135,15 @@ class _QuranScreenState extends State<QuranScreen>
                               _searchController.clear();
                               setState(() => _query = '');
                             },
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.close_rounded,
-                              color: AppColors.mutedOlive,
+                              color: mutedColor,
                               size: 20,
                             ),
                           )
                         : null,
                     filled: true,
-                    fillColor: AppColors.softCardTint,
+                    fillColor: surfaceColor,
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 16,
                       vertical: 12,
@@ -157,7 +170,7 @@ class _QuranScreenState extends State<QuranScreen>
                   Container(
                     padding: const EdgeInsets.all(4),
                     decoration: BoxDecoration(
-                      color: AppColors.softCardTint,
+                      color: surfaceColor,
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(color: AppColors.goldHairline),
                     ),
@@ -166,11 +179,15 @@ class _QuranScreenState extends State<QuranScreen>
                       indicatorSize: TabBarIndicatorSize.tab,
                       dividerColor: Colors.transparent,
                       indicator: BoxDecoration(
-                        color: AppColors.deepForestOlive,
+                        color: isDark
+                            ? AppColors.goldLight
+                            : AppColors.deepForestOlive,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      labelColor: AppColors.warmOffWhite,
-                      unselectedLabelColor: AppColors.mutedOlive,
+                      labelColor: isDark
+                          ? AppColors.deepForestOliveDark
+                          : AppColors.warmOffWhite,
+                      unselectedLabelColor: mutedColor,
                       labelStyle: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
@@ -200,13 +217,13 @@ class _QuranScreenState extends State<QuranScreen>
                         ),
                       )
                     : _query.isNotEmpty
-                        ? _buildSearchResults(quran, isAr)
+                        ? _buildSearchResults(quran, isAr, isDark)
                         : TabBarView(
                             controller: _tabController,
                             children: [
                               _buildSurahsTab(quran.surahs, quran, isAr),
-                              _buildJuzTab(quran, isAr),
-                              _buildBookmarksTab(quran, isAr),
+                              _buildJuzTab(quran, isAr, isDark),
+                              _buildBookmarksTab(quran, isAr, isDark),
                             ],
                           ),
           ),
@@ -215,7 +232,7 @@ class _QuranScreenState extends State<QuranScreen>
     );
   }
 
-  Widget _buildSearchResults(QuranProvider quran, bool isAr) {
+  Widget _buildSearchResults(QuranProvider quran, bool isAr, bool isDark) {
     final surahs = quran.searchSurahs(_query);
     final juzList = quran.searchJuz(_query);
     final ayahs = quran.searchAyahs(_query);
@@ -224,7 +241,9 @@ class _QuranScreenState extends State<QuranScreen>
       return Center(
         child: Text(
           isAr ? 'لا توجد نتائج مطابقة' : 'No matching results found',
-          style: const TextStyle(color: AppColors.mutedOlive),
+          style: TextStyle(
+            color: isDark ? AppColors.nightMuted : AppColors.mutedOlive,
+          ),
         ),
       );
     }
@@ -266,9 +285,11 @@ class _QuranScreenState extends State<QuranScreen>
                         isAr
                             ? 'الجزء ${ArabicUtils.formatInt(j.number)} — ${j.arabicName}'
                             : 'Juz\' ${j.number} — ${j.arabicName}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.w700,
-                          color: AppColors.deepForestOlive,
+                          color: isDark
+                              ? AppColors.nightText
+                              : AppColors.deepForestOlive,
                         ),
                       ),
                     ),
@@ -312,11 +333,13 @@ class _QuranScreenState extends State<QuranScreen>
                         res.ayah.text,
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'Amiri',
                           fontSize: 19,
                           height: 1.8,
-                          color: AppColors.darkCharcoal,
+                          color: isDark
+                              ? AppColors.nightText
+                              : AppColors.darkCharcoal,
                         ),
                       ),
                     ],
@@ -407,7 +430,9 @@ class _QuranScreenState extends State<QuranScreen>
     );
   }
 
-  Widget _buildJuzTab(QuranProvider quran, bool isAr) {
+  Widget _buildJuzTab(QuranProvider quran, bool isAr, bool isDark) {
+    final textColor = isDark ? AppColors.nightText : AppColors.deepForestOlive;
+    final mutedColor = isDark ? AppColors.nightMuted : AppColors.mutedOlive;
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(18, 6, 18, 24),
       physics: const BouncingScrollPhysics(),
@@ -434,10 +459,10 @@ class _QuranScreenState extends State<QuranScreen>
                         isAr
                             ? 'الجزء ${ArabicUtils.formatInt(juz.number)}'
                             : 'Juz\' ${juz.number}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.deepForestOlive,
+                          color: textColor,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -447,9 +472,9 @@ class _QuranScreenState extends State<QuranScreen>
                             : isAr
                                 ? 'يبدأ من ${startSurah.cleanArabicName} • آية ${ArabicUtils.formatInt(juz.startAyah)}'
                                 : 'Starts at ${startSurah.englishName} • Ayah ${juz.startAyah}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
-                          color: AppColors.mutedOlive,
+                          color: mutedColor,
                         ),
                       ),
                     ],
@@ -472,7 +497,9 @@ class _QuranScreenState extends State<QuranScreen>
     );
   }
 
-  Widget _buildBookmarksTab(QuranProvider quran, bool isAr) {
+  Widget _buildBookmarksTab(QuranProvider quran, bool isAr, bool isDark) {
+    final textColor = isDark ? AppColors.nightText : AppColors.deepForestOlive;
+    final mutedColor = isDark ? AppColors.nightMuted : AppColors.mutedOlive;
     final bookmarks = quran.bookmarks;
     if (bookmarks.isEmpty) {
       return Center(
@@ -489,10 +516,10 @@ class _QuranScreenState extends State<QuranScreen>
               const SizedBox(height: 12),
               Text(
                 isAr ? 'لا توجد آيات محفوظة بعد' : 'No bookmarks yet',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.deepForestOlive,
+                  color: textColor,
                 ),
               ),
               const SizedBox(height: 6),
@@ -501,9 +528,9 @@ class _QuranScreenState extends State<QuranScreen>
                     ? 'اضغط على أيقونة الحفظ بجانب أي آية للرجوع إليها سريعاً'
                     : 'Tap the bookmark icon on any Ayah to save it here.',
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
-                  color: AppColors.mutedOlive,
+                  color: mutedColor,
                 ),
               ),
             ],
@@ -540,9 +567,9 @@ class _QuranScreenState extends State<QuranScreen>
                       isAr
                           ? '${bm.surahName} • آية ${ArabicUtils.formatInt(bm.ayahNumber)}'
                           : '${bm.surahName} • Ayah ${bm.ayahNumber}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.w700,
-                        color: AppColors.deepForestOlive,
+                        color: textColor,
                       ),
                     ),
                     const Spacer(),
@@ -553,10 +580,10 @@ class _QuranScreenState extends State<QuranScreen>
                           final ayah = surah.ayahs[bm.ayahNumber - 1];
                           quran.toggleBookmark(surah, ayah);
                         },
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.delete_outline_rounded,
                           size: 19,
-                          color: AppColors.mutedOlive,
+                          color: mutedColor,
                         ),
                       ),
                   ],
@@ -566,11 +593,11 @@ class _QuranScreenState extends State<QuranScreen>
                   bm.preview,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'Amiri',
                     fontSize: 19,
                     height: 1.8,
-                    color: AppColors.darkCharcoal,
+                    color: isDark ? AppColors.nightText : AppColors.darkCharcoal,
                   ),
                 ),
               ],
@@ -595,6 +622,9 @@ class _SurahTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textColor = isDark ? AppColors.nightText : AppColors.deepForestOlive;
+    final mutedColor = isDark ? AppColors.nightMuted : AppColors.mutedOlive;
     final quran = context.watch<QuranProvider>();
     final bookmarked = quran.isBookmarked(surah.number, 1);
     final isPlaying = quran.isSurahPlaying(surah.number);
@@ -619,16 +649,16 @@ class _SurahTile extends StatelessWidget {
                       fontFamily: isAr ? 'Amiri' : 'Inter',
                       fontSize: isAr ? 20 : 15.5,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.deepForestOlive,
+                      color: textColor,
                     ),
                   ),
                   Text(
                     isAr
                         ? '${ArabicUtils.formatInt(surah.ayahs.length)} آية • ${surah.revelationLabel(isArabic: true)} • ص ${ArabicUtils.formatInt(surah.ayahs.first.page)}'
                         : '${surah.englishTranslation} • ${surah.ayahs.length} Ayahs • p. ${surah.ayahs.first.page}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: AppColors.mutedOlive,
+                      color: mutedColor,
                     ),
                   ),
                 ],
@@ -644,8 +674,8 @@ class _SurahTile extends StatelessWidget {
                     : Icons.volume_up_outlined,
                 size: 20,
                 color: isPlaying
-                    ? AppColors.sandWarmGold
-                    : AppColors.calmSageGreen,
+                    ? AppColors.goldLight
+                    : (isDark ? AppColors.sageLight : AppColors.calmSageGreen),
               ),
             ),
             IconButton(
@@ -657,9 +687,7 @@ class _SurahTile extends StatelessWidget {
                     ? Icons.bookmark_rounded
                     : Icons.bookmark_border_rounded,
                 size: 20,
-                color: bookmarked
-                    ? AppColors.sandWarmGold
-                    : AppColors.mutedOlive,
+                color: bookmarked ? AppColors.goldLight : mutedColor,
               ),
             ),
           ],
@@ -677,6 +705,7 @@ class _NumberBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return SizedBox(
       width: 44,
       height: 44,
@@ -685,10 +714,10 @@ class _NumberBadge extends StatelessWidget {
         child: Center(
           child: Text(
             ArabicUtils.formatInt(number, arabic: isAr),
-            style: const TextStyle(
+            style: TextStyle(
               fontWeight: FontWeight.w800,
               fontSize: 13,
-              color: AppColors.deepForestOlive,
+              color: isDark ? AppColors.goldLight : AppColors.deepForestOlive,
             ),
           ),
         ),
@@ -704,12 +733,13 @@ class _SectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Text(
       text,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 13,
         fontWeight: FontWeight.w700,
-        color: AppColors.calmSageGreen,
+        color: isDark ? AppColors.goldLight : AppColors.calmSageGreen,
       ),
     );
   }

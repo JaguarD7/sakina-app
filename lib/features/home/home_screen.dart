@@ -87,6 +87,7 @@ class _HomeScreenState extends State<HomeScreen>
     final athkar = context.watch<AthkarProvider>();
     final updater = context.watch<UpdateProvider>();
     final isAr = settings.isArabic;
+    final isDark = settings.isDarkMode;
 
     final next = prayer.nextPrayer;
     final remaining = prayer.remainingToNext;
@@ -109,6 +110,7 @@ class _HomeScreenState extends State<HomeScreen>
             remaining,
             progress,
             isAr,
+            isDark,
           ),
 
           Padding(
@@ -116,23 +118,24 @@ class _HomeScreenState extends State<HomeScreen>
             child: Column(
               children: [
                 if (updater.showBanner && updater.latestRelease != null) ...[
-                  _buildUpdateBanner(updater, isAr),
+                  _buildUpdateBanner(updater, isAr, isDark),
                   const SizedBox(height: 12),
                 ],
                 // 2. 6-Column Compact Prayer Times Bar with Sand-Gold Active Highlight
-                _buildCompactPrayerBar(prayer, next.name, isAr),
+                _buildCompactPrayerBar(prayer, next.name, isAr, isDark),
                 const SizedBox(height: 16),
 
                 // 3. Ornamental Double-Line Corner-Bracket Framed "آية اليوم" Card
-                _buildOrnamentalDailyAyahCard(context, quran, dailyAyah, isAr),
+                _buildOrnamentalDailyAyahCard(
+                    context, quran, dailyAyah, isAr, isDark),
                 const SizedBox(height: 14),
 
                 // 4. Clean "الورد اليومي" Progress Ring Card
-                _buildDailyWirdCard(context, athkar, isAr),
+                _buildDailyWirdCard(context, athkar, isAr, isDark),
                 const SizedBox(height: 14),
 
                 // 5. Compact Quick Shortcuts (Morning, Tasbih, Continue Reading)
-                _buildQuickShortcuts(context, quran, isAr),
+                _buildQuickShortcuts(context, quran, isAr, isDark),
               ],
             ),
           ),
@@ -141,10 +144,12 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  Widget _buildUpdateBanner(UpdateProvider updater, bool isAr) {
+  Widget _buildUpdateBanner(UpdateProvider updater, bool isAr, bool isDark) {
     final release = updater.latestRelease!;
+    final titleColor = isDark ? AppColors.goldLight : AppColors.deepForestOlive;
+    final subColor = isDark ? AppColors.nightMuted : AppColors.mutedOlive;
     return SakinaCard(
-      color: AppColors.pastelSand,
+      color: isDark ? AppColors.nightCardElevated : AppColors.pastelSand,
       borderRadius: 18,
       padding: const EdgeInsets.all(14),
       child: Column(
@@ -152,9 +157,9 @@ class _HomeScreenState extends State<HomeScreen>
         children: [
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.system_update_rounded,
-                color: AppColors.deepForestOlive,
+                color: titleColor,
                 size: 22,
               ),
               const SizedBox(width: 10),
@@ -166,19 +171,19 @@ class _HomeScreenState extends State<HomeScreen>
                       isAr
                           ? 'تحديث جديد متوفر (${release.versionName})'
                           : 'Update Available (${release.versionName})',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 13.5,
-                        color: AppColors.deepForestOlive,
+                        color: titleColor,
                       ),
                     ),
                     Text(
                       isAr ? release.changelogAr : release.changelogEn,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
-                        color: AppColors.mutedOlive,
+                        color: subColor,
                       ),
                     ),
                   ],
@@ -187,8 +192,7 @@ class _HomeScreenState extends State<HomeScreen>
               IconButton(
                 visualDensity: VisualDensity.compact,
                 onPressed: updater.dismissBanner,
-                icon: const Icon(Icons.close_rounded,
-                    size: 18, color: AppColors.mutedOlive),
+                icon: Icon(Icons.close_rounded, size: 18, color: subColor),
               ),
             ],
           ),
@@ -199,9 +203,11 @@ class _HomeScreenState extends State<HomeScreen>
               child: LinearProgressIndicator(
                 value: updater.downloadProgress / 100.0,
                 minHeight: 6,
-                backgroundColor: Colors.white.withValues(alpha: 0.6),
-                valueColor: const AlwaysStoppedAnimation<Color>(
-                  AppColors.deepForestOlive,
+                backgroundColor: isDark
+                    ? Colors.white.withValues(alpha: 0.14)
+                    : Colors.white.withValues(alpha: 0.6),
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  isDark ? AppColors.goldLight : AppColors.deepForestOlive,
                 ),
               ),
             ),
@@ -211,17 +217,19 @@ class _HomeScreenState extends State<HomeScreen>
                   ? 'جارٍ التنزيل ${ArabicUtils.formatInt(updater.downloadProgress)}٪'
                   : 'Downloading ${updater.downloadProgress}%',
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: AppColors.deepForestOlive,
+                color: titleColor,
               ),
             ),
           ] else
             FilledButton.icon(
               style: FilledButton.styleFrom(
-                backgroundColor: AppColors.deepForestOlive,
-                foregroundColor: AppColors.goldLight,
+                backgroundColor:
+                    isDark ? AppColors.goldLight : AppColors.deepForestOlive,
+                foregroundColor:
+                    isDark ? AppColors.deepForestOliveDark : AppColors.goldLight,
                 padding: const EdgeInsets.symmetric(vertical: 9),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -249,6 +257,7 @@ class _HomeScreenState extends State<HomeScreen>
     Duration remaining,
     double progress,
     bool isAr,
+    bool isDark,
   ) {
     final remText = isAr
         ? 'باقي ${ArabicUtils.formatRemainingDuration(remaining, isArabic: true)} • ${ArabicUtils.formatTime(next.time, isArabic: true)}'
@@ -298,7 +307,7 @@ class _HomeScreenState extends State<HomeScreen>
                 padding: const EdgeInsets.fromLTRB(18, 12, 18, 22),
                 child: Column(
                   children: [
-                    // Top Bar: Hijri + Location | Bell + Language Toggle (عربي ↔ EN)
+                    // Top Bar: Hijri + Location | Dark Mode + Language + Bell
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -355,33 +364,40 @@ class _HomeScreenState extends State<HomeScreen>
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 6),
+                        DarkModeToggleButton(
+                          isDark: isDark,
+                          darkSurface: true,
+                          tooltip: isAr ? 'الوضع الليلي' : 'Dark Mode',
+                          onToggle: settings.toggleDarkMode,
+                        ),
+                        const SizedBox(width: 6),
                         LanguageTogglePill(
                           isArabic: isAr,
                           darkSurface: true,
                           onToggle: () =>
                               _toggleLanguage(settings, prayer, quran, athkar),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 6),
                         Material(
-                          color: Colors.white.withValues(alpha: 0.14),
+                          color: Colors.white.withValues(alpha: 0.12),
                           shape: const CircleBorder(),
                           child: InkWell(
                             customBorder: const CircleBorder(),
                             onTap: () => widget.onNavigateTab(3),
                             child: Container(
-                              width: 36,
-                              height: 36,
+                              width: 32,
+                              height: 32,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 border: Border.all(
                                   color: AppColors.goldLight
-                                      .withValues(alpha: 0.35),
+                                      .withValues(alpha: 0.42),
                                 ),
                               ),
                               child: const Icon(
                                 Icons.notifications_none_rounded,
-                                size: 19,
+                                size: 17,
                                 color: AppColors.warmOffWhite,
                               ),
                             ),
@@ -494,17 +510,20 @@ class _HomeScreenState extends State<HomeScreen>
     PrayerProvider prayer,
     PrayerName nextPrayerName,
     bool isAr,
+    bool isDark,
   ) {
     final entries = prayer.schedule.entries;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
       decoration: BoxDecoration(
-        color: AppColors.softCardElevated,
+        color: isDark ? AppColors.nightCard : AppColors.softCardElevated,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: AppColors.goldHairline, width: 0.8),
         boxShadow: [
           BoxShadow(
-            color: AppColors.deepForestOlive.withValues(alpha: 0.04),
+            color: isDark
+                ? Colors.black.withValues(alpha: 0.24)
+                : AppColors.deepForestOlive.withValues(alpha: 0.04),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -524,7 +543,11 @@ class _HomeScreenState extends State<HomeScreen>
                 duration: const Duration(milliseconds: 240),
                 padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
                 decoration: BoxDecoration(
-                  color: isNext ? AppColors.softSand : Colors.transparent,
+                  color: isNext
+                      ? (isDark
+                          ? AppColors.deepForestOliveMid
+                          : AppColors.softSand)
+                      : Colors.transparent,
                   borderRadius: BorderRadius.circular(14),
                   border: isNext
                       ? Border.all(
@@ -540,10 +563,16 @@ class _HomeScreenState extends State<HomeScreen>
                       _prayerIcon(entry.name),
                       size: 16,
                       color: isNext
-                          ? AppColors.deepForestOlive
+                          ? (isDark
+                              ? AppColors.goldLight
+                              : AppColors.deepForestOlive)
                           : (isPassed
-                              ? AppColors.mutedOlive.withValues(alpha: 0.5)
-                              : AppColors.calmSageGreen),
+                              ? (isDark
+                                  ? AppColors.nightMuted.withValues(alpha: 0.5)
+                                  : AppColors.mutedOlive.withValues(alpha: 0.5))
+                              : (isDark
+                                  ? AppColors.sageLight
+                                  : AppColors.calmSageGreen)),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -554,10 +583,18 @@ class _HomeScreenState extends State<HomeScreen>
                         fontSize: 10.5,
                         fontWeight: isNext ? FontWeight.w800 : FontWeight.w600,
                         color: isNext
-                            ? AppColors.deepForestOlive
+                            ? (isDark
+                                ? AppColors.goldLight
+                                : AppColors.deepForestOlive)
                             : (isPassed
-                                ? AppColors.mutedOlive.withValues(alpha: 0.65)
-                                : AppColors.darkCharcoal),
+                                ? (isDark
+                                    ? AppColors.nightMuted
+                                        .withValues(alpha: 0.65)
+                                    : AppColors.mutedOlive
+                                        .withValues(alpha: 0.65))
+                                : (isDark
+                                    ? AppColors.nightText
+                                    : AppColors.darkCharcoal)),
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -569,8 +606,12 @@ class _HomeScreenState extends State<HomeScreen>
                         fontSize: 10,
                         fontWeight: FontWeight.w700,
                         color: isNext
-                            ? AppColors.deepForestOlive
-                            : AppColors.mutedOlive,
+                            ? (isDark
+                                ? AppColors.goldLight
+                                : AppColors.deepForestOlive)
+                            : (isDark
+                                ? AppColors.nightMuted
+                                : AppColors.mutedOlive),
                       ),
                     ),
                   ],
@@ -595,20 +636,24 @@ class _HomeScreenState extends State<HomeScreen>
     QuranProvider quran,
     DailyAyahData? data,
     bool isAr,
+    bool isDark,
   ) {
     final isPlaying = data != null &&
         quran.isSingleAyahPlaying(
           data.surah.number,
           data.ayah.numberInSurah,
         );
+    final titleColor = isDark ? AppColors.goldLight : AppColors.deepForestOlive;
 
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.softCardElevated,
+        color: isDark ? AppColors.nightCard : AppColors.softCardElevated,
         borderRadius: BorderRadius.circular(22),
         boxShadow: [
           BoxShadow(
-            color: AppColors.deepForestOlive.withValues(alpha: 0.05),
+            color: isDark
+                ? Colors.black.withValues(alpha: 0.24)
+                : AppColors.deepForestOlive.withValues(alpha: 0.05),
             blurRadius: 14,
             offset: const Offset(0, 5),
           ),
@@ -644,10 +689,10 @@ class _HomeScreenState extends State<HomeScreen>
                       const SizedBox(width: 6),
                       Text(
                         isAr ? 'آية اليوم' : 'Ayah of the Day',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w800,
-                          color: AppColors.deepForestOlive,
+                          color: titleColor,
                         ),
                       ),
                       const Spacer(),
@@ -665,7 +710,7 @@ class _HomeScreenState extends State<HomeScreen>
                                 ? Icons.pause_circle_filled_rounded
                                 : Icons.play_circle_outline_rounded,
                             size: 21,
-                            color: AppColors.deepForestOlive,
+                            color: titleColor,
                           ),
                         ),
                         IconButton(
@@ -702,12 +747,13 @@ class _HomeScreenState extends State<HomeScreen>
                     Text(
                       '﴿ ${data.ayah.text} ﴾',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'Amiri',
                         fontSize: 22,
                         height: 1.95,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.darkCharcoal,
+                        color:
+                            isDark ? AppColors.nightText : AppColors.darkCharcoal,
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -715,10 +761,12 @@ class _HomeScreenState extends State<HomeScreen>
                       isAr
                           ? '${data.surah.cleanArabicName} • آية ${ArabicUtils.formatInt(data.ayah.numberInSurah)}'
                           : '${data.surah.englishName} • Ayah ${data.ayah.numberInSurah}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.mutedOlive,
+                        color: isDark
+                            ? AppColors.nightMuted
+                            : AppColors.mutedOlive,
                       ),
                     ),
                   ],
@@ -735,11 +783,13 @@ class _HomeScreenState extends State<HomeScreen>
     BuildContext context,
     AthkarProvider athkar,
     bool isAr,
+    bool isDark,
   ) {
     final activeCategoryId = athkar.activeWirdCategoryId;
     final progress = athkar.activeWirdProgress;
     final percent = athkar.activeWirdPercent;
     final subtitle = athkar.activeWirdTitle(isArabic: isAr);
+    final textColor = isDark ? AppColors.nightText : AppColors.deepForestOlive;
 
     return SakinaCard(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -759,17 +809,21 @@ class _HomeScreenState extends State<HomeScreen>
             child: CustomPaint(
               painter: _CircularProgressPainter(
                 progress: progress,
-                trackColor: AppColors.softSand,
-                progressColor: AppColors.sandWarmGold,
+                trackColor: isDark
+                    ? Colors.white.withValues(alpha: 0.12)
+                    : AppColors.softSand,
+                progressColor: isDark
+                    ? AppColors.goldLight
+                    : AppColors.sandWarmGold,
                 strokeWidth: 5.5,
               ),
               child: Center(
                 child: Text(
                   isAr ? '${ArabicUtils.formatInt(percent)}٪' : '$percent%',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.deepForestOlive,
+                    color: textColor,
                   ),
                 ),
               ),
@@ -784,10 +838,10 @@ class _HomeScreenState extends State<HomeScreen>
                   isAr
                       ? 'الورد اليومي: ${ArabicUtils.formatInt(percent)}٪'
                       : 'Daily Wird: $percent%',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.deepForestOlive,
+                    color: textColor,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -795,9 +849,9 @@ class _HomeScreenState extends State<HomeScreen>
                   isAr
                       ? '$subtitle • تسبيح اليوم: ${ArabicUtils.formatInt(athkar.tasbihTotalToday)}'
                       : '$subtitle • Today\'s Tasbih: ${athkar.tasbihTotalToday}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: AppColors.mutedOlive,
+                    color: isDark ? AppColors.nightMuted : AppColors.mutedOlive,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -818,6 +872,7 @@ class _HomeScreenState extends State<HomeScreen>
     BuildContext context,
     QuranProvider quran,
     bool isAr,
+    bool isDark,
   ) {
     return Row(
       children: [
@@ -825,7 +880,8 @@ class _HomeScreenState extends State<HomeScreen>
           child: _ShortcutTile(
             icon: Icons.wb_twilight_rounded,
             label: isAr ? 'أذكار الصباح' : 'Morning',
-            tint: AppColors.pastelSand,
+            tint: isDark ? AppColors.nightChipSand : AppColors.pastelSand,
+            isDark: isDark,
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(
                 builder: (_) => AthkarCategoryScreen(
@@ -840,7 +896,8 @@ class _HomeScreenState extends State<HomeScreen>
           child: _ShortcutTile(
             icon: Icons.touch_app_rounded,
             label: isAr ? 'المسبحة' : 'Tasbih',
-            tint: AppColors.pastelSage,
+            tint: isDark ? AppColors.nightChipSage : AppColors.pastelSage,
+            isDark: isDark,
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const TasbihScreen()),
             ),
@@ -851,7 +908,8 @@ class _HomeScreenState extends State<HomeScreen>
           child: _ShortcutTile(
             icon: Icons.menu_book_rounded,
             label: isAr ? 'متابعة القراءة' : 'Continue',
-            tint: AppColors.softCardTint,
+            tint: isDark ? AppColors.nightCardElevated : AppColors.softCardTint,
+            isDark: isDark,
             onTap: () {
               final s = quran.surahByNumber(quran.lastReadSurah);
               if (s != null) {
@@ -946,12 +1004,14 @@ class _ShortcutTile extends StatelessWidget {
   final IconData icon;
   final String label;
   final Color tint;
+  final bool isDark;
   final VoidCallback onTap;
 
   const _ShortcutTile({
     required this.icon,
     required this.label,
     required this.tint,
+    required this.isDark,
     required this.onTap,
   });
 
@@ -971,16 +1031,20 @@ class _ShortcutTile extends StatelessWidget {
           ),
           child: Column(
             children: [
-              Icon(icon, color: AppColors.deepForestOlive, size: 21),
+              Icon(
+                icon,
+                color: isDark ? AppColors.goldLight : AppColors.deepForestOlive,
+                size: 21,
+              ),
               const SizedBox(height: 5),
               Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.darkCharcoal,
+                  color: isDark ? AppColors.nightText : AppColors.darkCharcoal,
                 ),
               ),
             ],
