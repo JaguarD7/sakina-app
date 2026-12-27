@@ -10,6 +10,8 @@ import '../services/storage_service.dart';
 import '../services/widget_sync_service.dart';
 import 'settings_provider.dart';
 
+enum AudioPlaybackMode { idle, surah, singleAyah }
+
 class QuranProvider extends ChangeNotifier {
   final QuranRepository _repository;
   final StorageService _storage;
@@ -18,7 +20,6 @@ class QuranProvider extends ChangeNotifier {
 
   final AudioPlayer _audioPlayer = AudioPlayer();
   StreamSubscription<PlayerState>? _playerSub;
-  StreamSubscription<int?>? _indexSub;
 
   bool _isLoading = true;
   String? _loadError;
@@ -29,7 +30,7 @@ class QuranProvider extends ChangeNotifier {
   int _lastReadSurah = 1;
   int _lastReadAyah = 1;
 
-  Surah? _playlistSurah;
+  AudioPlaybackMode _playbackMode = AudioPlaybackMode.idle;
   String? _playingQariId;
   int? _playingSurah;
   int? _playingAyah;
@@ -37,7 +38,7 @@ class QuranProvider extends ChangeNotifier {
   int _playSessionId = 0;
   bool _isAudioPlaying = false;
   bool _isAudioLoading = false;
-  bool _continuousPlayback = false;
+  bool _autoAdvanceNextSurah = true;
   bool _advancingSurah = false;
   String? _audioError;
 
@@ -65,11 +66,29 @@ class QuranProvider extends ChangeNotifier {
 
   int get lastReadSurah => _lastReadSurah;
   int get lastReadAyah => _lastReadAyah;
+  AudioPlaybackMode get playbackMode => _playbackMode;
+  bool get isSurahMode => _playbackMode == AudioPlaybackMode.surah;
+  bool get isSingleAyahMode => _playbackMode == AudioPlaybackMode.singleAyah;
   int? get playingSurah => _playingSurah;
   int? get playingAyah => _playingAyah;
+  int? get playingGlobalAyah => _playingGlobalAyah;
   bool get isAudioPlaying => _isAudioPlaying;
   bool get isAudioLoading => _isAudioLoading;
   String? get audioError => _audioError;
+
+  Stream<Duration> get audioPositionStream => _audioPlayer.positionStream;
+  Stream<Duration?> get audioDurationStream => _audioPlayer.durationStream;
+
+  bool isSurahPlaying(int surahNumber) =>
+      _playbackMode == AudioPlaybackMode.surah &&
+      _playingSurah == surahNumber &&
+      _isAudioPlaying;
+
+  bool isSingleAyahPlaying(int surahNumber, int ayahNumber) =>
+      _playbackMode == AudioPlaybackMode.singleAyah &&
+      _playingSurah == surahNumber &&
+      _playingAyah == ayahNumber &&
+      _isAudioPlaying;
 
   Surah? surahByNumber(int n) => _repository.surahByNumber(n);
   int get totalPages => _repository.totalPages;
@@ -176,65 +195,59 @@ class QuranProvider extends ChangeNotifier {
   }
 
   void _initAudioListeners() {
-    // Track exact current Ayah inside the gapless Surah playlist
-    _indexSub = _audioPlayer.currentIndexStream.listen((idx) {
-      final surah = _playlistSurah;
-      if (idx == null || surah == null || idx < 0 || idx >= surah.ayahs.length) {
-        return;
-      }
-      final ayah = surah.ayahs[idx];
-      if (_playingAyah != ayah.numberInSurah ||
-          _playingGlobalAyah != ayah.globalNumber) {
-        _playingSurah = surah.number;
-        _playingAyah = ayah.numberInSurah;
-        _playingGlobalAyah = ayah.globalNumber;
-        notifyListeners();
-      }
-    });
-
     _playerSub = _audioPlayer.playerStateStream.listen((state) {
       _isAudioPlaying = state.playing;
       _isAudioLoading = state.processingState == ProcessingState.loading ||
           state.processingState == ProcessingState.buffering;
 
       if (state.processingState == ProcessingState.completed) {
-        final surah = _playlistSurah;
-        final curIdx = _audioPlayer.currentIndex;
-        final atEndOfSurah =
-            surah != null && curIdx != null && curIdx >= surah.ayahs.length - 1;
+        if (_playbackMode == AudioPlaybackMode.singleAyah) {
+          _resetPlaybackState();
+          notifyListeners();
+          return;
+        }
 
-        if (_continuousPlayback &&
+        if (_playbackMode == AudioPlaybackMode.surah &&
+            _autoAdvanceNextSurah &&
             !_advancingSurah &&
-            atEndOfSurah &&
-            surah.number < 114) {
-          final nextSurah = surahByNumber(surah.number + 1);
-          if (nextSurah != null && nextSurah.ayahs.isNotEmpty) {
+            _playingSurah != null &&
+            _playingSurah! < 114) {
+          final nextSurah = surahByNumber(_playingSurah! + 1);
+          if (nextSurah != null) {
             _advancingSurah = true;
-            unawaited(
-              playAyah(nextSurah, nextSurah.ayahs.first, continuous: true),
-            );
+            unawaited(playSurah(nextSurah, autoAdvanceNextSurah: true));
             return;
           }
         }
-        _isAudioPlaying = false;
+
+        _resetPlaybackState();
       }
       notifyListeners();
     });
   }
 
-  /// Plays [ayah] inside a gapless native playlist for the full [surah] so
-  /// recitation advances cleanly through every Ayah without repeating Bismillah.
-  Future<void> playAyah(
-    Surah surah,
-    Ayah ayah, {
-    bool continuous = true,
-    bool stopAtSurahEnd = false,
+  void _resetPlaybackState() {
+    _advancingSurah = false;
+    _playbackMode = AudioPlaybackMode.idle;
+    _playingSurah = null;
+    _playingAyah = null;
+    _playingGlobalAyah = null;
+    _playingQariId = null;
+    _isAudioPlaying = false;
+    _isAudioLoading = false;
+  }
+
+  /// Streams the entire [surah] as ONE continuous MP3 file (zero gaps between Ayahs).
+  Future<void> playSurah(
+    Surah surah, {
+    bool autoAdvanceNextSurah = true,
   }) async {
     _audioError = null;
     final currentQari = _settings.qari;
 
-    // Toggle pause ONLY when tapping the exact same Ayah AND exact same Qari
-    if (_playingGlobalAyah == ayah.globalNumber &&
+    // Toggle pause when tapping the exact same playing Surah & Qari
+    if (_playbackMode == AudioPlaybackMode.surah &&
+        _playingSurah == surah.number &&
         _playingQariId == currentQari.id &&
         _isAudioPlaying) {
       await _audioPlayer.pause();
@@ -242,10 +255,10 @@ class QuranProvider extends ChangeNotifier {
       return;
     }
 
-    // Resume directly if paused on the exact same Ayah & Qari inside the loaded playlist
-    if (_playingGlobalAyah == ayah.globalNumber &&
+    // Resume directly if paused on the exact same Surah & Qari
+    if (_playbackMode == AudioPlaybackMode.surah &&
+        _playingSurah == surah.number &&
         _playingQariId == currentQari.id &&
-        _playlistSurah?.number == surah.number &&
         !_isAudioPlaying &&
         _audioPlayer.processingState == ProcessingState.ready) {
       unawaited(_audioPlayer.play());
@@ -255,8 +268,67 @@ class QuranProvider extends ChangeNotifier {
 
     final session = ++_playSessionId;
     _advancingSurah = false;
-    _continuousPlayback = continuous && !stopAtSurahEnd;
-    _playlistSurah = surah;
+    _autoAdvanceNextSurah = autoAdvanceNextSurah;
+    _playbackMode = AudioPlaybackMode.surah;
+    _playingQariId = currentQari.id;
+    _playingSurah = surah.number;
+    _playingAyah = null;
+    _playingGlobalAyah = null;
+    _isAudioLoading = true;
+    notifyListeners();
+
+    try {
+      await _audioPlayer.stop();
+      if (session != _playSessionId) return;
+
+      await _audioPlayer.setUrl(currentQari.surahAudioUrlFor(surah.number));
+      if (session != _playSessionId) return;
+
+      // Never await _audioPlayer.play() in just_audio — it completes only when playback stops.
+      unawaited(_audioPlayer.play());
+    } catch (_) {
+      if (session != _playSessionId) return;
+      _isAudioLoading = false;
+      _isAudioPlaying = false;
+      _audioError = _settings.isArabic
+          ? 'تعذّر تشغيل تلاوة السورة — تحقق من الاتصال بالإنترنت'
+          : 'Could not stream Surah recitation — please check internet connection';
+      notifyListeners();
+    }
+  }
+
+  /// Plays ONLY the single specified [ayah] and stops cleanly when it ends.
+  Future<void> playSingleAyah(Surah surah, Ayah ayah) async {
+    _audioError = null;
+    final currentQari = _settings.qari;
+
+    // Toggle pause when tapping the exact same playing single Ayah & Qari
+    if (_playbackMode == AudioPlaybackMode.singleAyah &&
+        _playingSurah == surah.number &&
+        _playingAyah == ayah.numberInSurah &&
+        _playingQariId == currentQari.id &&
+        _isAudioPlaying) {
+      await _audioPlayer.pause();
+      notifyListeners();
+      return;
+    }
+
+    // Resume directly if paused on the exact same single Ayah & Qari
+    if (_playbackMode == AudioPlaybackMode.singleAyah &&
+        _playingSurah == surah.number &&
+        _playingAyah == ayah.numberInSurah &&
+        _playingQariId == currentQari.id &&
+        !_isAudioPlaying &&
+        _audioPlayer.processingState == ProcessingState.ready) {
+      unawaited(_audioPlayer.play());
+      notifyListeners();
+      return;
+    }
+
+    final session = ++_playSessionId;
+    _advancingSurah = false;
+    _autoAdvanceNextSurah = false;
+    _playbackMode = AudioPlaybackMode.singleAyah;
     _playingQariId = currentQari.id;
     _playingSurah = surah.number;
     _playingAyah = ayah.numberInSurah;
@@ -268,67 +340,69 @@ class QuranProvider extends ChangeNotifier {
       await _audioPlayer.stop();
       if (session != _playSessionId) return;
 
-      final sources = surah.ayahs
-          .map(
-            (a) => AudioSource.uri(
-              Uri.parse(
-                currentQari.audioUrlFor(
-                  surah.number,
-                  a.numberInSurah,
-                  a.globalNumber,
-                ),
-              ),
-            ),
-          )
-          .toList(growable: false);
-
-      final startIndex = (ayah.numberInSurah - 1).clamp(0, sources.length - 1);
-      await _audioPlayer.setAudioSources(
-        sources,
-        initialIndex: startIndex,
-        initialPosition: Duration.zero,
+      await _audioPlayer.setUrl(
+        currentQari.audioUrlFor(
+          surah.number,
+          ayah.numberInSurah,
+          ayah.globalNumber,
+        ),
       );
       if (session != _playSessionId) return;
 
-      // Never await _audioPlayer.play() in just_audio — it completes only when playback stops.
       unawaited(_audioPlayer.play());
     } catch (_) {
       if (session != _playSessionId) return;
       _isAudioLoading = false;
       _isAudioPlaying = false;
       _audioError = _settings.isArabic
-          ? 'تعذّر تشغيل التلاوة — تحقق من الاتصال بالإنترنت'
-          : 'Could not stream recitation — please check internet connection';
+          ? 'تعذّر تشغيل تلاوة الآية — تحقق من الاتصال بالإنترنت'
+          : 'Could not stream Ayah recitation — please check internet connection';
       notifyListeners();
     }
   }
 
-  Future<void> seekNextAyah() async {
-    if (_audioPlayer.hasNext) {
-      await _audioPlayer.seekToNext();
-    } else if (_playlistSurah != null && _playlistSurah!.number < 114) {
-      final next = surahByNumber(_playlistSurah!.number + 1);
-      if (next != null && next.ayahs.isNotEmpty) {
-        await playAyah(next, next.ayahs.first, continuous: true);
-      }
-    }
+  Future<void> seekAudio(Duration position) => _audioPlayer.seek(position);
+
+  Future<int?> playNextSurah() async {
+    final current = _playingSurah;
+    if (current == null || current >= 114) return null;
+    final next = surahByNumber(current + 1);
+    if (next == null) return null;
+    await playSurah(next, autoAdvanceNextSurah: _autoAdvanceNextSurah);
+    return next.number;
   }
 
-  Future<void> seekPreviousAyah() async {
-    if (_audioPlayer.hasPrevious) {
-      await _audioPlayer.seekToPrevious();
+  Future<int?> playPreviousSurah() async {
+    final current = _playingSurah;
+    if (current == null || current <= 1) return null;
+    final prev = surahByNumber(current - 1);
+    if (prev == null) return null;
+    await playSurah(prev, autoAdvanceNextSurah: _autoAdvanceNextSurah);
+    return prev.number;
+  }
+
+  /// Restarts the currently active Surah or single Ayah using the newly selected Qari.
+  Future<void> restartWithCurrentQari() async {
+    final pSurah = _playingSurah;
+    if (pSurah == null) return;
+    final s = surahByNumber(pSurah);
+    if (s == null) return;
+
+    if (_playbackMode == AudioPlaybackMode.surah) {
+      await playSurah(s, autoAdvanceNextSurah: _autoAdvanceNextSurah);
+    } else if (_playbackMode == AudioPlaybackMode.singleAyah &&
+        _playingAyah != null) {
+      final idx = _playingAyah! - 1;
+      if (idx >= 0 && idx < s.ayahs.length) {
+        await playSingleAyah(s, s.ayahs[idx]);
+      }
     }
   }
 
   Future<void> stopAudio() async {
     _playSessionId++;
-    _advancingSurah = false;
-    _continuousPlayback = false;
     await _audioPlayer.stop();
-    _isAudioPlaying = false;
-    _isAudioLoading = false;
-    _playingGlobalAyah = null;
-    _playingQariId = null;
+    _resetPlaybackState();
     notifyListeners();
   }
 
@@ -340,7 +414,6 @@ class QuranProvider extends ChangeNotifier {
 
   @override
   void dispose() {
-    _indexSub?.cancel();
     _playerSub?.cancel();
     _audioPlayer.dispose();
     super.dispose();

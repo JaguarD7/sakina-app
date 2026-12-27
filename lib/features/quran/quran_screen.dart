@@ -597,8 +597,7 @@ class _SurahTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final quran = context.watch<QuranProvider>();
     final bookmarked = quran.isBookmarked(surah.number, 1);
-    final isPlaying =
-        quran.isAudioPlaying && quran.playingSurah == surah.number;
+    final isPlaying = quran.isSurahPlaying(surah.number);
 
     return Hero(
       tag: 'surah_${surah.number}',
@@ -638,13 +637,7 @@ class _SurahTile extends StatelessWidget {
             IconButton(
               visualDensity: VisualDensity.compact,
               tooltip: isAr ? 'استماع للسورة' : 'Play Surah',
-              onPressed: () {
-                if (isPlaying) {
-                  quran.stopAudio();
-                } else {
-                  quran.playAyah(surah, surah.ayahs.first, continuous: true);
-                }
-              },
+              onPressed: () => quran.playSurah(surah),
               icon: Icon(
                 isPlaying
                     ? Icons.pause_circle_filled_rounded

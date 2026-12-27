@@ -1,219 +1,133 @@
 #!/usr/bin/env python3
-"""Generate razor-sharp supersampled Android launcher icons matching Sakina's reference design:
-Deep emerald forest rounded square (#1F3B29) + lustrous gold crescent moon +
-pointed Islamic mihrab arch + ivory open Quran on a crossed Rehal stand.
+"""Generate all Sakina launcher icons (Android legacy + adaptive, iOS AppIcon, Web PWA,
+and download portal icon) directly from the user's supplied artwork `tool/sakina_icon_source.jpg`.
+
+Extracts the green rounded-square squircle cleanly using corner BFS flood-fill so
+zero cream background or soft drop shadow fringe remains.
 """
 
-import math
+from collections import deque
+import json
 import os
-from PIL import Image, ImageDraw
+from PIL import Image, ImageFilter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RES_DIR = os.path.join(ROOT, "android", "app", "src", "main", "res")
+SOURCE_PATH = os.path.join(ROOT, "tool", "sakina_icon_source.jpg")
+ANDROID_RES = os.path.join(ROOT, "android", "app", "src", "main", "res")
+IOS_ICONSET = os.path.join(ROOT, "ios", "Runner", "Assets.xcassets", "AppIcon.appiconset")
+WEB_DIR = os.path.join(ROOT, "web")
+WEB_ICONS = os.path.join(WEB_DIR, "icons")
+DOWNLOAD_SITE = os.path.join(ROOT, "build", "download_site")
 
-EMERALD_TOP = (38, 69, 49, 255)      # #264531
-EMERALD_DARK = (31, 59, 41, 255)     # #1F3B29
-EMERALD_DEEP = (21, 41, 28, 255)     # #15291C
-GOLD_LIGHT = (234, 206, 128, 255)    # #EACE80
-GOLD_MID = (197, 160, 89, 255)       # #C5A059
-GOLD_DARK = (156, 120, 56, 255)      # #9C7838
-IVORY = (250, 247, 241, 255)         # #FAF7F1
-IVORY_SHADE = (230, 222, 201, 255)   # #E6DEC9
-TRANSPARENT = (0, 0, 0, 0)
+# Crop box measured around the green squircle inside the 2000x2000 source image
+CROP_BOX = (306, 306, 1694, 1694)  # 1388x1388
 
-
-def lerp_color(c1, c2, t: float):
-    t = max(0.0, min(1.0, t))
-    return tuple(int(c1[i] + (c2[i] - c1[i]) * t) for i in range(4))
+# Matching deep emerald gradient for full-bleed iOS/adaptive/maskable backgrounds
+BG_TOP = (38, 74, 54)     # #264A36
+BG_BOTTOM = (27, 55, 38)  # #1B3726
 
 
-def draw_vertical_gradient(size: int, c_top, c_bot) -> Image.Image:
-    img = Image.new("RGBA", (size, size), c_top)
-    px = img.load()
+def make_gradient(size: int, top=BG_TOP, bottom=BG_BOTTOM) -> Image.Image:
+    grad = Image.new("RGB", (size, size))
+    px = grad.load()
+    denom = max(1, size - 1)
     for y in range(size):
-        col = lerp_color(c_top, c_bot, y / max(1, size - 1))
+        t = y / denom
+        col = (
+            int(top[0] + (bottom[0] - top[0]) * t),
+            int(top[1] + (bottom[1] - top[1]) * t),
+            int(top[2] + (bottom[2] - top[2]) * t),
+        )
         for x in range(size):
             px[x, y] = col
-    return img
+    return grad
 
 
-def draw_emblem(canvas_size: int, scale: float = 1.0, with_bg: bool = True) -> Image.Image:
-    # Supersample 4x for crisp curves
-    S = canvas_size * 4 if canvas_size <= 256 else canvas_size * 2
-    img = Image.new("RGBA", (S, S), TRANSPARENT)
+def is_outer_background(r: int, g: int, b: int) -> bool:
+    # Stop cleanly on the dark emerald outer rim (around RGB 60, 99, 78)
+    # where green clearly dominates red and brightness is low.
+    return not (g > r + 10 and g < 130 and r < 110)
 
-    if with_bg:
-        bg = draw_vertical_gradient(S, EMERALD_TOP, EMERALD_DEEP)
-        mask = Image.new("L", (S, S), 0)
-        md = ImageDraw.Draw(mask)
-        radius = int(S * 0.22)
-        md.rounded_rectangle([0, 0, S - 1, S - 1], radius=radius, fill=255)
-        img.paste(bg, (0, 0), mask)
 
-        # Subtle inner hairline border
-        bd = ImageDraw.Draw(img)
-        pad = int(S * 0.025)
-        bd.rounded_rectangle(
-            [pad, pad, S - pad, S - pad],
-            radius=int(S * 0.20),
-            outline=(197, 160, 89, 72),
-            width=max(2, int(S * 0.008)),
-        )
+def extract_clean_squircle(src_path: str) -> Image.Image:
+    src = Image.open(src_path).convert("RGB").crop(CROP_BOX)
+    w, h = src.size
+    px = src.load()
 
-    # Create centered emblem layer
-    cx, cy = S / 2.0, S / 2.0
-    u = S * scale  # unit scale
+    # BFS flood-fill from all 4 corners across background/shadow pixels
+    visited = bytearray(w * h)
+    q = deque()
+    for sx, sy in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)):
+        idx = sy * w + sx
+        if not visited[idx] and is_outer_background(*px[sx, sy]):
+            visited[idx] = 1
+            q.append((sx, sy))
 
-    # 1. Gold gradient crescent moon opening toward top-right
-    crescent_mask = Image.new("L", (S, S), 0)
-    cd = ImageDraw.Draw(crescent_mask)
-    outer_r = u * 0.36
-    outer_cx = cx - u * 0.015
-    outer_cy = cy + u * 0.015
-    cd.ellipse(
-        [outer_cx - outer_r, outer_cy - outer_r, outer_cx + outer_r, outer_cy + outer_r],
-        fill=255,
-    )
-    # Subtract inner offset circle shifted toward upper-right
-    inner_r = u * 0.295
-    inner_cx = outer_cx + u * 0.082
-    inner_cy = outer_cy - u * 0.072
-    cd.ellipse(
-        [inner_cx - inner_r, inner_cy - inner_r, inner_cx + inner_r, inner_cy + inner_r],
-        fill=0,
-    )
-    gold_layer = draw_vertical_gradient(S, GOLD_LIGHT, GOLD_DARK)
-    img.paste(gold_layer, (0, 0), crescent_mask)
+    while q:
+        x, y = q.popleft()
+        if x > 0:
+            ni = y * w + (x - 1)
+            if not visited[ni] and is_outer_background(*px[x - 1, y]):
+                visited[ni] = 1
+                q.append((x - 1, y))
+        if x + 1 < w:
+            ni = y * w + (x + 1)
+            if not visited[ni] and is_outer_background(*px[x + 1, y]):
+                visited[ni] = 1
+                q.append((x + 1, y))
+        if y > 0:
+            ni = (y - 1) * w + x
+            if not visited[ni] and is_outer_background(*px[x, y - 1]):
+                visited[ni] = 1
+                q.append((x, y - 1))
+        if y + 1 < h:
+            ni = (y + 1) * w + x
+            if not visited[ni] and is_outer_background(*px[x, y + 1]):
+                visited[ni] = 1
+                q.append((x, y + 1))
 
-    draw = ImageDraw.Draw(img)
+    # Build foreground alpha mask (255 = inside icon, 0 = outside)
+    mask = Image.new("L", (w, h), 255)
+    mpx = mask.load()
+    for y in range(h):
+        row = y * w
+        for x in range(w):
+            if visited[row + x]:
+                mpx[x, y] = 0
 
-    # 2. Pointed Islamic Mihrab / Dome Arch nestled inside the crescent
-    ax = cx + u * 0.028
-    arch_top_y = cy - u * 0.27
-    arch_base_y = cy + u * 0.165
-    arch_w = u * 0.205
+    # Erode by 2px to strip any residual light edge pixel, then apply 1px soft anti-alias
+    mask = mask.filter(ImageFilter.MinFilter(5))
+    mask = mask.filter(ImageFilter.GaussianBlur(radius=1.0))
 
-    arch_pts = []
-    # Left curve from base up to apex
-    steps = 36
-    for i in range(steps + 1):
-        t = i / steps
-        # Smooth ogee/pointed curve
-        x = ax - arch_w * math.cos(t * math.pi / 2) ** 0.72
-        y = arch_base_y - (arch_base_y - arch_top_y) * (t ** 1.12)
-        if t > 0.65:
-            # Pinch gently into a pointed dome tip
-            pinch = ((t - 0.65) / 0.35) ** 1.6
-            x = x * (1 - pinch * 0.32) + ax * (pinch * 0.32)
-        arch_pts.append((x, y))
-    # Right curve from apex down to base
-    for i in range(steps, -1, -1):
-        t = i / steps
-        x = ax + arch_w * math.cos(t * math.pi / 2) ** 0.72
-        y = arch_base_y - (arch_base_y - arch_top_y) * (t ** 1.12)
-        if t > 0.65:
-            pinch = ((t - 0.65) / 0.35) ** 1.6
-            x = x * (1 - pinch * 0.32) + ax * (pinch * 0.32)
-        arch_pts.append((x, y))
+    rgba = src.convert("RGBA")
+    rgba.putalpha(mask)
 
-    # Fill arch with deep emerald & delicate lattice
-    draw.polygon(arch_pts, fill=(38, 72, 51, 245))
-    # Subtle lattice lines inside arch
-    arch_clip = Image.new("L", (S, S), 0)
-    ImageDraw.Draw(arch_clip).polygon(arch_pts, fill=255)
-    lattice = Image.new("RGBA", (S, S), TRANSPARENT)
-    ld = ImageDraw.Draw(lattice)
-    step_l = max(8, int(u * 0.055))
-    line_col = (212, 175, 55, 65)
-    for off in range(-S, S * 2, step_l):
-        ld.line([(off, 0), (off + S, S)], fill=line_col, width=max(1, int(u * 0.006)))
-        ld.line([(off, S), (off + S, 0)], fill=line_col, width=max(1, int(u * 0.006)))
-    img.paste(Image.alpha_composite(img, lattice), (0, 0), arch_clip)
+    # Tighten slightly to the visible non-zero bounding box and center in a square canvas
+    bbox = rgba.getbbox()
+    if bbox:
+        cropped = rgba.crop(bbox)
+        side = max(cropped.size)
+        square = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+        ox = (side - cropped.width) // 2
+        oy = (side - cropped.height) // 2
+        square.paste(cropped, (ox, oy), cropped)
+        rgba = square
 
-    # Outer gold outline of pointed arch
-    draw.line(arch_pts + [arch_pts[0]], fill=GOLD_LIGHT, width=max(2, int(u * 0.017)), joint="curve")
-
-    # Small finial star above arch apex
-    fin_r = u * 0.030
-    fin_pts = []
-    for i in range(8):
-        ang = i * math.pi / 4 - math.pi / 2
-        r = fin_r if i % 2 == 0 else fin_r * 0.42
-        fin_pts.append((ax + math.cos(ang) * r, arch_top_y - u * 0.032 + math.sin(ang) * r))
-    draw.polygon(fin_pts, fill=GOLD_LIGHT)
-
-    # 3. Crossed wooden Rehal stand under the open Quran
-    stand_y_top = cy + u * 0.14
-    stand_y_bot = cy + u * 0.27
-    rehal_w = max(3, int(u * 0.026))
-    draw.line(
-        [(ax - u * 0.135, stand_y_top), (ax + u * 0.125, stand_y_bot)],
-        fill=GOLD_MID,
-        width=rehal_w,
-    )
-    draw.line(
-        [(ax + u * 0.135, stand_y_top), (ax - u * 0.125, stand_y_bot)],
-        fill=GOLD_LIGHT,
-        width=rehal_w,
-    )
-
-    # 4. Ivory open Mushaf (Quran) resting cleanly inside the arch
-    book_cy = cy + u * 0.055
-    spine_top = (ax, book_cy - u * 0.05)
-    spine_bot = (ax, book_cy + u * 0.115)
-
-    def quad_curve(p0, p1, p2, n=16):
-        pts = []
-        for i in range(n + 1):
-            t = i / n
-            x = (1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * p1[0] + t ** 2 * p2[0]
-            y = (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * p1[1] + t ** 2 * p2[1]
-            pts.append((x, y))
-        return pts
-
-    # Left cover backing (gold)
-    lp_top_out = (ax - u * 0.175, book_cy - u * 0.088)
-    lp_bot_out = (ax - u * 0.195, book_cy + u * 0.082)
-    rp_top_out = (ax + u * 0.175, book_cy - u * 0.088)
-    rp_bot_out = (ax + u * 0.195, book_cy + u * 0.082)
-
-    left_page = (
-        quad_curve(spine_top, (ax - u * 0.09, book_cy - u * 0.115), lp_top_out)
-        + [lp_bot_out]
-        + quad_curve(lp_bot_out, (ax - u * 0.09, book_cy + u * 0.058), spine_bot)
-    )
-    right_page = (
-        quad_curve(spine_top, (ax + u * 0.09, book_cy - u * 0.115), rp_top_out)
-        + [rp_bot_out]
-        + quad_curve(rp_bot_out, (ax + u * 0.09, book_cy + u * 0.058), spine_bot)
-    )
-
-    draw.polygon(left_page, fill=IVORY, outline=GOLD_MID)
-    draw.polygon(right_page, fill=IVORY_SHADE, outline=GOLD_MID)
-    draw.line(left_page + [left_page[0]], fill=GOLD_DARK, width=max(2, int(u * 0.011)))
-    draw.line(right_page + [right_page[0]], fill=GOLD_DARK, width=max(2, int(u * 0.011)))
-    # Center spine crease
-    draw.line([spine_top, spine_bot], fill=GOLD_DARK, width=max(2, int(u * 0.010)))
-
-    # Delicate text lines on pages
-    tl_col = (156, 120, 56, 175)
-    for row in range(3):
-        dy = row * u * 0.032
-        draw.line(
-            [(ax - u * 0.145, book_cy - u * 0.025 + dy), (ax - u * 0.038, book_cy - u * 0.010 + dy)],
-            fill=tl_col,
-            width=max(1, int(u * 0.008)),
-        )
-        draw.line(
-            [(ax + u * 0.038, book_cy - u * 0.010 + dy), (ax + u * 0.145, book_cy - u * 0.025 + dy)],
-            fill=tl_col,
-            width=max(1, int(u * 0.008)),
-        )
-
-    return img.resize((canvas_size, canvas_size), Image.Resampling.LANCZOS)
+    return rgba
 
 
 def main() -> None:
+    if not os.path.isfile(SOURCE_PATH):
+        raise FileNotFoundError(f"Missing icon source image: {SOURCE_PATH}")
+
+    extracted = extract_clean_squircle(SOURCE_PATH)
+    master_rounded = extracted.resize((1024, 1024), Image.Resampling.LANCZOS)
+
+    # Opaque full-bleed emerald gradient with squircle composited cleanly on top
+    bg_1024 = make_gradient(1024).convert("RGBA")
+    master_full_bleed = Image.alpha_composite(bg_1024, master_rounded).convert("RGB")
+
+    # 1. Android legacy mipmaps (transparent corners outside the squircle)
     mipmaps = {
         "mipmap-mdpi": 48,
         "mipmap-hdpi": 72,
@@ -222,31 +136,81 @@ def main() -> None:
         "mipmap-xxxhdpi": 192,
     }
     for folder, px in mipmaps.items():
-        out_dir = os.path.join(RES_DIR, folder)
+        out_dir = os.path.join(ANDROID_RES, folder)
         os.makedirs(out_dir, exist_ok=True)
-        icon = draw_emblem(px, scale=0.96, with_bg=True)
-        icon.save(os.path.join(out_dir, "ic_launcher.png"))
-        print(f"Saved {folder}/ic_launcher.png ({px}x{px})")
+        master_rounded.resize((px, px), Image.Resampling.LANCZOS).save(
+            os.path.join(out_dir, "ic_launcher.png")
+        )
+        print(f"Android {folder}/ic_launcher.png ({px}x{px})")
 
-    # Adaptive icon foreground (432x432 with safe zone scaling)
-    fg_dir = os.path.join(RES_DIR, "drawable-xxxhdpi")
+    # 2. Android Adaptive Icon (432x432 emerald bg + 72% centered foreground in safe zone)
+    fg_dir = os.path.join(ANDROID_RES, "drawable-xxxhdpi")
     os.makedirs(fg_dir, exist_ok=True)
-    fg = draw_emblem(432, scale=0.68, with_bg=False)
+    make_gradient(432).save(os.path.join(fg_dir, "ic_launcher_background.png"))
+    fg = Image.new("RGBA", (432, 432), (0, 0, 0, 0))
+    scaled_fg = master_rounded.resize((312, 312), Image.Resampling.LANCZOS)
+    offset = (432 - 312) // 2
+    fg.paste(scaled_fg, (offset, offset), scaled_fg)
     fg.save(os.path.join(fg_dir, "ic_launcher_foreground.png"))
-    print("Saved drawable-xxxhdpi/ic_launcher_foreground.png (432x432)")
+    print("Android drawable-xxxhdpi/ic_launcher_{background,foreground}.png (432x432)")
 
-    anydpi_dir = os.path.join(RES_DIR, "mipmap-anydpi-v26")
+    anydpi_dir = os.path.join(ANDROID_RES, "mipmap-anydpi-v26")
     os.makedirs(anydpi_dir, exist_ok=True)
     with open(os.path.join(anydpi_dir, "ic_launcher.xml"), "w", encoding="utf-8") as f:
         f.write(
             """<?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/sakina_forest" />
+    <background android:drawable="@drawable/ic_launcher_background" />
     <foreground android:drawable="@drawable/ic_launcher_foreground" />
 </adaptive-icon>
 """
         )
-    print("Saved mipmap-anydpi-v26/ic_launcher.xml")
+    print("Android mipmap-anydpi-v26/ic_launcher.xml")
+
+    # 3. iOS AppIcon.appiconset (all entries from Contents.json, opaque RGB PNG)
+    contents_path = os.path.join(IOS_ICONSET, "Contents.json")
+    with open(contents_path, "r", encoding="utf-8") as f:
+        contents = json.load(f)
+    for entry in contents["images"]:
+        filename = entry.get("filename")
+        if not filename:
+            continue
+        base_str = entry["size"].split("x")[0]
+        scale = int(entry["scale"].replace("x", ""))
+        px = int(round(float(base_str) * scale))
+        out_path = os.path.join(IOS_ICONSET, filename)
+        master_full_bleed.resize((px, px), Image.Resampling.LANCZOS).save(out_path)
+        print(f"iOS {filename} ({px}x{px} RGB)")
+
+    # 4. Web PWA icons
+    os.makedirs(WEB_ICONS, exist_ok=True)
+    master_full_bleed.resize((180, 180), Image.Resampling.LANCZOS).save(
+        os.path.join(WEB_ICONS, "apple-touch-icon.png")
+    )
+    master_full_bleed.resize((192, 192), Image.Resampling.LANCZOS).save(
+        os.path.join(WEB_ICONS, "Icon-192.png")
+    )
+    master_full_bleed.resize((512, 512), Image.Resampling.LANCZOS).save(
+        os.path.join(WEB_ICONS, "Icon-512.png")
+    )
+    for px in (192, 512):
+        bg = make_gradient(px).convert("RGBA")
+        inner = int(round(px * 0.80))
+        emblem = master_rounded.resize((inner, inner), Image.Resampling.LANCZOS)
+        off = (px - inner) // 2
+        bg.paste(emblem, (off, off), emblem)
+        bg.convert("RGB").save(os.path.join(WEB_ICONS, f"Icon-maskable-{px}.png"))
+    master_rounded.resize((64, 64), Image.Resampling.LANCZOS).save(
+        os.path.join(WEB_DIR, "favicon.png")
+    )
+    print("Web PWA icons + favicon.png generated")
+
+    # 5. Download portal icon
+    os.makedirs(DOWNLOAD_SITE, exist_ok=True)
+    master_full_bleed.resize((512, 512), Image.Resampling.LANCZOS).save(
+        os.path.join(DOWNLOAD_SITE, "icon.png")
+    )
+    print("Download portal build/download_site/icon.png (512x512 RGB)")
 
 
 if __name__ == "__main__":

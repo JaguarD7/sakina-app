@@ -158,6 +158,7 @@ class QariVoice {
   final String nameAr;
   final String nameEn;
   final String styleAr;
+  final String surahAudioBaseUrl;
   final String? islamicNetworkBitrate;
   final String? everyAyahFolder;
 
@@ -166,9 +167,16 @@ class QariVoice {
     required this.nameAr,
     required this.nameEn,
     this.styleAr = 'مرتّل',
+    required this.surahAudioBaseUrl,
     this.islamicNetworkBitrate,
     this.everyAyahFolder,
   });
+
+  /// Full continuous Surah MP3 stream (single file per Surah, zero gaps between Ayahs).
+  String surahAudioUrlFor(int surahNumber) {
+    final s = surahNumber.toString().padLeft(3, '0');
+    return '$surahAudioBaseUrl$s.mp3';
+  }
 
   String audioUrlFor(int surahNumber, int ayahNumber, int globalAyahNumber) {
     if (everyAyahFolder != null) {
@@ -183,102 +191,119 @@ class QariVoice {
   String audioUrlForGlobalAyah(int globalAyahNumber) =>
       audioUrlFor(1, 1, globalAyahNumber);
 
-  /// 16 verified Arabic verse-by-verse reciters (all confirmed HTTP 200).
+  /// 16 verified Arabic reciters with both continuous full-Surah MP3 streams
+  /// (cdn.mp3quran.net) and single-Ayah MP3 URLs (all confirmed HTTP 200).
   static const List<QariVoice> available = [
     QariVoice(
       id: 'ar.alafasy',
       nameAr: 'مشاري راشد العفاسي',
       nameEn: 'Mishary Rashid Alafasy',
+      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/mishary-alafasy/r1/',
       islamicNetworkBitrate: '128',
     ),
     QariVoice(
       id: 'ar.mahermuaiqly',
       nameAr: 'ماهر المعيقلي',
       nameEn: 'Maher Al-Muaiqly',
+      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/maher-muaiqly/r1/',
       islamicNetworkBitrate: '128',
     ),
     QariVoice(
       id: 'ea.yasser',
       nameAr: 'ياسر الدوسري',
       nameEn: 'Yasser Ad-Dussary',
+      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/yasser-dosari/r1/',
       everyAyahFolder: 'Yasser_Ad-Dussary_128kbps',
     ),
     QariVoice(
       id: 'ea.qatami',
       nameAr: 'ناصر القطامي',
       nameEn: 'Nasser Al-Qatami',
+      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/nasser-qatami/r1/',
       everyAyahFolder: 'Nasser_Alqatami_128kbps',
     ),
     QariVoice(
       id: 'ar.abdurrahmaansudais',
       nameAr: 'عبدالرحمن السديس',
       nameEn: 'Abdurrahman As-Sudais',
+      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/abdulrahman-sudais/r1/',
       islamicNetworkBitrate: '192',
     ),
     QariVoice(
       id: 'ar.saoodshuraym',
       nameAr: 'سعود الشريم',
       nameEn: 'Saud Ash-Shuraim',
+      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/saud-shuraim/r1/',
       islamicNetworkBitrate: '64',
     ),
     QariVoice(
       id: 'ea.ghamdi',
       nameAr: 'سعد الغامدي',
       nameEn: 'Saad Al-Ghamdi',
+      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/saad-ghamdi/r1/',
       everyAyahFolder: 'Ghamadi_40kbps',
     ),
     QariVoice(
       id: 'ar.ahmedajamy',
       nameAr: 'أحمد بن علي العجمي',
       nameEn: 'Ahmed Al-Ajamy',
+      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/ahmad-ajmi/r1/',
       islamicNetworkBitrate: '128',
     ),
     QariVoice(
       id: 'ar.shaatree',
       nameAr: 'أبو بكر الشاطري',
       nameEn: 'Abu Bakr Ash-Shatri',
+      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/abubakr-shatri/r1/',
       islamicNetworkBitrate: '128',
     ),
     QariVoice(
       id: 'ar.hudhaify',
       nameAr: 'علي بن عبدالرحمن الحذيفي',
       nameEn: 'Ali Al-Hudhaify',
+      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/ali-hudhaifi/r1/',
       islamicNetworkBitrate: '128',
     ),
     QariVoice(
       id: 'ar.muhammadayyoub',
       nameAr: 'محمد أيوب',
       nameEn: 'Muhammad Ayyoub',
+      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/muhammad-ayyub/r1/',
       islamicNetworkBitrate: '128',
     ),
     QariVoice(
       id: 'ar.hanirifai',
       nameAr: 'هاني الرفاعي',
       nameEn: 'Hani Ar-Rifai',
+      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/hani-rifai/r1/',
       islamicNetworkBitrate: '192',
     ),
     QariVoice(
       id: 'ar.muhammadjibreel',
       nameAr: 'محمد جبريل',
       nameEn: 'Muhammad Jibreel',
+      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/muhammad-jibreel/r1/',
       islamicNetworkBitrate: '128',
     ),
     QariVoice(
       id: 'ar.husary',
       nameAr: 'محمود خليل الحصري',
       nameEn: 'Mahmoud Khalil Al-Husary',
+      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/mahmoud-husary/r1/',
       islamicNetworkBitrate: '128',
     ),
     QariVoice(
       id: 'ar.minshawi',
       nameAr: 'محمد صديق المنشاوي',
       nameEn: 'Muhammad Siddiq Al-Minshawi',
+      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/muhammad-minshawi/r1/',
       islamicNetworkBitrate: '128',
     ),
     QariVoice(
       id: 'ar.abdulsamad',
       nameAr: 'عبدالباسط عبدالصمد',
       nameEn: 'Abdul Basit Abdus Samad',
+      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/abdulbasit-abdulsamad/r3/',
       islamicNetworkBitrate: '64',
     ),
   ];

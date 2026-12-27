@@ -269,17 +269,17 @@ class SettingsScreen extends StatelessWidget {
                       final fatiha = quran.surahByNumber(1);
                       if (fatiha != null) {
                         settings.setQari(qari.id);
-                        quran.playAyah(
-                          fatiha,
-                          fatiha.ayahs.first,
-                          continuous: true,
-                          stopAtSurahEnd: true,
-                        );
+                        quran.playSurah(fatiha, autoAdvanceNextSurah: false);
                       }
                     },
-                    icon: const Icon(
-                      Icons.play_circle_outline_rounded,
-                      color: AppColors.calmSageGreen,
+                    icon: Icon(
+                      quran.isSurahPlaying(1) && settings.qari.id == qari.id
+                          ? Icons.pause_circle_filled_rounded
+                          : Icons.play_circle_outline_rounded,
+                      color: quran.isSurahPlaying(1) &&
+                              settings.qari.id == qari.id
+                          ? AppColors.sandWarmGold
+                          : AppColors.calmSageGreen,
                     ),
                   ),
                   onTap: () => settings.setQari(qari.id),

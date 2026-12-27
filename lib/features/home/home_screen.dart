@@ -597,9 +597,10 @@ class _HomeScreenState extends State<HomeScreen>
     bool isAr,
   ) {
     final isPlaying = data != null &&
-        quran.isAudioPlaying &&
-        quran.playingSurah == data.surah.number &&
-        quran.playingAyah == data.ayah.numberInSurah;
+        quran.isSingleAyahPlaying(
+          data.surah.number,
+          data.ayah.numberInSurah,
+        );
 
     return Container(
       decoration: BoxDecoration(
@@ -657,7 +658,7 @@ class _HomeScreenState extends State<HomeScreen>
                           constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                           onPressed: () {
                             HapticFeedback.lightImpact();
-                            quran.playAyah(data.surah, data.ayah);
+                            quran.playSingleAyah(data.surah, data.ayah);
                           },
                           icon: Icon(
                             isPlaying

@@ -1,7 +1,7 @@
 name: sakina
 description: "Sakina (سَكِينَة) - Luxury Islamic Mobile App with verified Quran, Athkar, Duas, Prayer Times, Qibla, and Android Home Screen Widgets."
 publish_to: 'none'
-version: 1.2.0+3
+version: 1.3.0+4
 
 environment:
   sdk: ^3.14.0

@@ -235,16 +235,12 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
                     ),
                     onTap: () {
                       HapticFeedback.selectionClick();
-                      final wasPlaying = quran.isAudioPlaying;
-                      final pSurah = quran.playingSurah;
-                      final pAyah = quran.playingAyah;
+                      final wasActive =
+                          quran.isAudioPlaying || quran.isAudioLoading;
                       settings.setQari(q.id);
                       Navigator.of(ctx).pop();
-                      if (wasPlaying && pSurah != null && pAyah != null) {
-                        final s = quran.surahByNumber(pSurah);
-                        if (s != null && pAyah >= 1 && pAyah <= s.ayahs.length) {
-                          quran.playAyah(s, s.ayahs[pAyah - 1], continuous: true);
-                        }
+                      if (wasActive) {
+                        quran.restartWithCurrentQari();
                       }
                     },
                   );
@@ -276,9 +272,8 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
       isScrollControlled: true,
       builder: (ctx) => Consumer<QuranProvider>(
         builder: (_, qp, _) {
-          final isPlaying = qp.isAudioPlaying &&
-              qp.playingSurah == surah.number &&
-              qp.playingAyah == ayah.numberInSurah;
+          final isPlaying =
+              qp.isSingleAyahPlaying(surah.number, ayah.numberInSurah);
           final bookmarked =
               qp.isBookmarked(surah.number, ayah.numberInSurah);
           final tafsir = qp.tafsirFor(surah.number, ayah.numberInSurah);
@@ -366,7 +361,7 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
                         ),
                         onPressed: () {
                           HapticFeedback.lightImpact();
-                          qp.playAyah(surah, ayah, continuous: true);
+                          qp.playSingleAyah(surah, ayah);
                         },
                         icon: Icon(
                           isPlaying
@@ -376,7 +371,7 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
                         label: Text(
                           isPlaying
                               ? (isAr ? 'إيقاف' : 'Pause')
-                              : (isAr ? 'استماع' : 'Play'),
+                              : (isAr ? 'استماع للآية' : 'Play Ayah'),
                         ),
                       ),
                       IconButton.filledTonal(
@@ -500,7 +495,6 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
     final activeSurah =
         pageItems.isNotEmpty ? pageItems.first.surah : widget.surah;
     final bg = night ? AppColors.nightBg : const Color(0xFFEDE3CC);
-    final isAnyPlaying = quran.isAudioPlaying;
 
     return Scaffold(
       backgroundColor: bg,
@@ -617,81 +611,213 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
                   )
                 : _buildListMode(context, activeSurah, quran, settings, night, isAr),
           ),
-          // Persistent Bottom Audio Bar with 16-Reciter Switcher
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-            decoration: BoxDecoration(
-              color: night ? AppColors.nightCard : AppColors.deepForestOlive,
-              border: Border(
-                top: BorderSide(
-                  color: AppColors.sandWarmGold.withValues(alpha: 0.45),
-                ),
-              ),
-            ),
-            child: SafeArea(
-              top: false,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () => _showQariPicker(context, settings, quran, isAr),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 4),
+          // Persistent Bottom Audio Bar with 16-Reciter Switcher & Scrubber
+          _buildBottomAudioBar(
+            context,
+            activeSurah,
+            quran,
+            settings,
+            night,
+            isAr,
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatDuration(Duration d) {
+    final totalSeconds = d.inSeconds < 0 ? 0 : d.inSeconds;
+    final hours = totalSeconds ~/ 3600;
+    final minutes = (totalSeconds % 3600) ~/ 60;
+    final seconds = totalSeconds % 60;
+    final m = minutes.toString().padLeft(2, '0');
+    final s = seconds.toString().padLeft(2, '0');
+    if (hours > 0) return '$hours:$m:$s';
+    return '$m:$s';
+  }
+
+  void _jumpToSurahPage(int surahNumber, QuranProvider quran) {
+    if (!_mushafMode || !_pageController.hasClients) return;
+    final targetPage = quran.pageForSurah(surahNumber);
+    _pageController.animateToPage(
+      (targetPage - 1).clamp(0, quran.totalPages - 1),
+      duration: const Duration(milliseconds: 420),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  Widget _buildBottomAudioBar(
+    BuildContext context,
+    Surah activeSurah,
+    QuranProvider quran,
+    SettingsProvider settings,
+    bool night,
+    bool isAr,
+  ) {
+    final isSurahMode = quran.isSurahMode && quran.playingSurah != null;
+    final isSingleMode = quran.isSingleAyahMode && quran.playingAyah != null;
+    final playingSurahObj =
+        quran.playingSurah != null ? quran.surahByNumber(quran.playingSurah!) : null;
+    final isPlaying = quran.isAudioPlaying;
+
+    final String subtitle;
+    if (quran.isAudioLoading) {
+      subtitle = isAr ? 'جاري تحميل التلاوة...' : 'Loading recitation...';
+    } else if (isSurahMode && playingSurahObj != null) {
+      subtitle = isAr
+          ? 'سورة ${playingSurahObj.cleanArabicName} (متواصلة) • اضغط لتغيير القارئ'
+          : '${playingSurahObj.englishName} (Continuous) • Tap to change';
+    } else if (isSingleMode) {
+      subtitle = isAr
+          ? 'آية ${ArabicUtils.formatInt(quran.playingAyah!)} (آية واحدة) • اضغط لتغيير القارئ'
+          : 'Ayah ${quran.playingAyah} (Single Ayah) • Tap to change';
+    } else {
+      subtitle = isAr
+          ? 'اضغط لاختيار القارئ (${ArabicUtils.formatInt(QariVoice.available.length)} قارئاً)'
+          : 'Tap to pick reciter (${QariVoice.available.length})';
+    }
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+      decoration: BoxDecoration(
+        color: night ? AppColors.nightCard : AppColors.deepForestOlive,
+        border: Border(
+          top: BorderSide(
+            color: AppColors.sandWarmGold.withValues(alpha: 0.45),
+          ),
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (isSurahMode)
+              StreamBuilder<Duration?>(
+                stream: quran.audioDurationStream,
+                builder: (_, durSnap) {
+                  final duration = durSnap.data ?? Duration.zero;
+                  final maxMs = duration.inMilliseconds;
+                  return StreamBuilder<Duration>(
+                    stream: quran.audioPositionStream,
+                    builder: (_, posSnap) {
+                      final position = posSnap.data ?? Duration.zero;
+                      final posMs = maxMs > 0
+                          ? position.inMilliseconds.clamp(0, maxMs)
+                          : 0;
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 2),
                         child: Row(
                           children: [
-                            const Icon(
-                              Icons.record_voice_over_rounded,
-                              color: AppColors.goldLight,
-                              size: 20,
+                            Text(
+                              _formatDuration(position),
+                              style: TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.whiteMuted
+                                    .withValues(alpha: 0.85),
+                              ),
                             ),
-                            const SizedBox(width: 8),
                             Expanded(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    isAr
-                                        ? settings.qari.nameAr
-                                        : settings.qari.nameEn,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: AppColors.warmOffWhite,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                    ),
+                              child: SliderTheme(
+                                data: SliderTheme.of(context).copyWith(
+                                  trackHeight: 2.5,
+                                  thumbShape: const RoundSliderThumbShape(
+                                    enabledThumbRadius: 5.5,
                                   ),
-                                  Text(
-                                    quran.isAudioLoading
-                                        ? (isAr
-                                            ? 'جاري تحميل التلاوة...'
-                                            : 'Loading...')
-                                        : isAnyPlaying && quran.playingAyah != null
-                                            ? (isAr
-                                                ? 'يتلو آية ${ArabicUtils.formatInt(quran.playingAyah!)} • اضغط لتغيير القارئ'
-                                                : 'Playing Ayah ${quran.playingAyah} • Tap to change')
-                                            : (isAr
-                                                ? 'اضغط لاختيار القارئ (١٦ قارئاً)'
-                                                : 'Tap to pick reciter (16)'),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: AppColors.whiteMuted
-                                          .withValues(alpha: 0.72),
-                                      fontSize: 11,
-                                    ),
+                                  overlayShape: const RoundSliderOverlayShape(
+                                    overlayRadius: 12,
                                   ),
-                                ],
+                                  activeTrackColor: AppColors.goldLight,
+                                  inactiveTrackColor:
+                                      Colors.white.withValues(alpha: 0.22),
+                                  thumbColor: AppColors.goldLight,
+                                ),
+                                child: Slider(
+                                  value: posMs.toDouble(),
+                                  max: maxMs > 0 ? maxMs.toDouble() : 1.0,
+                                  onChanged: maxMs > 0
+                                      ? (val) => quran.seekAudio(
+                                            Duration(milliseconds: val.round()),
+                                          )
+                                      : null,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              _formatDuration(duration),
+                              style: TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.whiteMuted
+                                    .withValues(alpha: 0.85),
                               ),
                             ),
                           ],
                         ),
+                      );
+                    },
+                  );
+                },
+              ),
+            Row(
+              children: [
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () =>
+                        _showQariPicker(context, settings, quran, isAr),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.record_voice_over_rounded,
+                            color: AppColors.goldLight,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  isAr
+                                      ? settings.qari.nameAr
+                                      : settings.qari.nameEn,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: AppColors.warmOffWhite,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  subtitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: AppColors.whiteMuted
+                                        .withValues(alpha: 0.78),
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
+                ),
+                if (!isSurahMode && !isSingleMode) ...[
                   IconButton(
                     tooltip: isAr ? 'تصغير الخط' : 'Decrease Font',
                     visualDensity: VisualDensity.compact,
@@ -714,53 +840,92 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
                       size: 19,
                     ),
                   ),
-                  if (isAnyPlaying)
-                    IconButton(
-                      tooltip: isAr ? 'الآية السابقة' : 'Previous Ayah',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: quran.seekPreviousAyah,
-                      icon: const Icon(
-                        Icons.skip_previous_rounded,
-                        color: AppColors.warmOffWhite,
-                        size: 22,
-                      ),
-                    ),
+                ],
+                if (isSurahMode)
                   IconButton(
-                    onPressed: () {
-                      if (isAnyPlaying) {
-                        quran.stopAudio();
-                      } else if (pageItems.isNotEmpty) {
-                        quran.playAyah(
-                          pageItems.first.surah,
-                          pageItems.first.ayah,
-                          continuous: true,
-                        );
+                    tooltip: isAr ? 'السورة السابقة' : 'Previous Surah',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () async {
+                      final prevNum = await quran.playPreviousSurah();
+                      if (prevNum != null && mounted) {
+                        _jumpToSurahPage(prevNum, quran);
                       }
                     },
-                    icon: Icon(
-                      isAnyPlaying
-                          ? Icons.stop_circle_rounded
-                          : Icons.play_circle_fill_rounded,
-                      size: 36,
-                      color: AppColors.goldLight,
+                    icon: const Icon(
+                      Icons.skip_previous_rounded,
+                      color: AppColors.warmOffWhite,
+                      size: 22,
                     ),
                   ),
-                  if (isAnyPlaying)
-                    IconButton(
-                      tooltip: isAr ? 'الآية التالية' : 'Next Ayah',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: quran.seekNextAyah,
-                      icon: const Icon(
-                        Icons.skip_next_rounded,
-                        color: AppColors.warmOffWhite,
-                        size: 22,
-                      ),
+                IconButton(
+                  tooltip: isSurahMode && playingSurahObj != null
+                      ? (isPlaying
+                          ? (isAr ? 'إيقاف مؤقت' : 'Pause')
+                          : (isAr ? 'متابعة السورة' : 'Resume Surah'))
+                      : (isSingleMode
+                          ? (isAr ? 'إيقاف الآية' : 'Stop Ayah')
+                          : (isAr ? 'تشغيل السورة كاملة' : 'Play Full Surah')),
+                  onPressed: () {
+                    if (isSurahMode && playingSurahObj != null) {
+                      quran.playSurah(playingSurahObj);
+                    } else if (isSingleMode) {
+                      if (isPlaying) {
+                        quran.stopAudio();
+                      } else if (quran.playingSurah != null &&
+                          quran.playingAyah != null) {
+                        final s = quran.surahByNumber(quran.playingSurah!);
+                        if (s != null &&
+                            quran.playingAyah! >= 1 &&
+                            quran.playingAyah! <= s.ayahs.length) {
+                          quran.playSingleAyah(
+                            s,
+                            s.ayahs[quran.playingAyah! - 1],
+                          );
+                        }
+                      }
+                    } else {
+                      quran.playSurah(activeSurah);
+                    }
+                  },
+                  icon: Icon(
+                    isPlaying
+                        ? Icons.pause_circle_filled_rounded
+                        : Icons.play_circle_fill_rounded,
+                    size: 36,
+                    color: AppColors.goldLight,
+                  ),
+                ),
+                if (isSurahMode) ...[
+                  IconButton(
+                    tooltip: isAr ? 'إيقاف' : 'Stop',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: quran.stopAudio,
+                    icon: const Icon(
+                      Icons.stop_circle_outlined,
+                      color: AppColors.warmOffWhite,
+                      size: 22,
                     ),
+                  ),
+                  IconButton(
+                    tooltip: isAr ? 'السورة التالية' : 'Next Surah',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () async {
+                      final nextNum = await quran.playNextSurah();
+                      if (nextNum != null && mounted) {
+                        _jumpToSurahPage(nextNum, quran);
+                      }
+                    },
+                    icon: const Icon(
+                      Icons.skip_next_rounded,
+                      color: AppColors.warmOffWhite,
+                      size: 22,
+                    ),
+                  ),
                 ],
-              ),
+              ],
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -817,9 +982,10 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
             itemCount: surah.ayahs.length,
             itemBuilder: (_, index) {
               final ayah = surah.ayahs[index];
-              final isPlaying = quran.isAudioPlaying &&
-                  quran.playingSurah == surah.number &&
-                  quran.playingAyah == ayah.numberInSurah;
+              final isPlaying = quran.isSingleAyahPlaying(
+                surah.number,
+                ayah.numberInSurah,
+              );
               final bookmarked =
                   quran.isBookmarked(surah.number, ayah.numberInSurah);
               final tafsir = _showTafsirInList
@@ -858,8 +1024,7 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
                         const Spacer(),
                         IconButton(
                           visualDensity: VisualDensity.compact,
-                          onPressed: () =>
-                              quran.playAyah(surah, ayah, continuous: true),
+                          onPressed: () => quran.playSingleAyah(surah, ayah),
                           icon: Icon(
                             isPlaying
                                 ? Icons.pause_circle_filled_rounded

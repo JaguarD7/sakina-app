@@ -36,10 +36,16 @@ void main() {
     for (final qari in QariVoice.available) {
       final u1 = qari.audioUrlFor(1, 1, 1);
       final u2 = qari.audioUrlFor(13, 28, 1735);
+      final s1 = qari.surahAudioUrlFor(1);
+      final s114 = qari.surahAudioUrlFor(114);
       expect(u1.startsWith('https://'), isTrue, reason: qari.id);
       expect(u1.endsWith('.mp3'), isTrue, reason: qari.id);
       expect(u2.startsWith('https://'), isTrue, reason: qari.id);
       expect(u2.endsWith('.mp3'), isTrue, reason: qari.id);
+      expect(s1.startsWith('https://'), isTrue, reason: '${qari.id} surah 1');
+      expect(s1.endsWith('/001.mp3'), isTrue, reason: '${qari.id} surah 1');
+      expect(s114.startsWith('https://'), isTrue, reason: '${qari.id} surah 114');
+      expect(s114.endsWith('/114.mp3'), isTrue, reason: '${qari.id} surah 114');
     }
   });
 
