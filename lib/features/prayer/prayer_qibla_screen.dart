@@ -187,7 +187,7 @@ class PrayerQiblaScreen extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        '${settings.calculationMethod.label(isArabic: isAr)} • ${prayer.schedule.source == 'aladhan' ? (isAr ? 'محدّث' : 'Live') : (isAr ? 'فلكي محلي' : 'Offline')}',
+                        '${settings.calculationMethod.label(isArabic: isAr)} • ${prayer.schedule.source == 'ummulqura' ? (isAr ? 'تقويم أم القرى الرسمي' : 'Official Umm Al-Qura') : prayer.schedule.source == 'aladhan' ? (isAr ? 'محدّث' : 'Live') : (isAr ? 'فلكي محلي' : 'Offline')}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(

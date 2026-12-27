@@ -900,8 +900,8 @@ class SettingsScreen extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(
                   isAr
-                      ? 'المصادر المعتمدة: مجمع الملك فهد • Tanzil.net • حصن المسلم • البخاري ومسلم • AlAdhan'
-                      : 'Sources: King Fahd Complex • Tanzil.net • Hisn al-Muslim • Bukhari & Muslim • AlAdhan',
+                      ? 'المصادر المعتمدة: تقويم أم القرى الرسمي (ummulqura.org.sa) • مجمع الملك فهد • Tanzil.net • حصن المسلم • البخاري ومسلم'
+                      : 'Sources: Official Umm Al-Qura Calendar (ummulqura.org.sa) • King Fahd Complex • Tanzil.net • Hisn al-Muslim • Bukhari & Muslim',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 11,

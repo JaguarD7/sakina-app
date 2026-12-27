@@ -94,7 +94,7 @@ class PrayerProvider extends ChangeNotifier {
 
   String _cacheKey(DateTime date) {
     final d = '${date.year}-${date.month}-${date.day}';
-    return '$d|${_latitude.toStringAsFixed(2)}|${_longitude.toStringAsFixed(2)}|${_settings.calculationMethod.id}';
+    return 'v2|$d|${_latitude.toStringAsFixed(2)}|${_longitude.toStringAsFixed(2)}|${_settings.calculationMethod.id}';
   }
 
   void _initSchedule() {
@@ -111,7 +111,7 @@ class PrayerProvider extends ChangeNotifier {
       _schedule = _computeOffline();
     }
     _syncWidgetAndAlerts(rescheduleAlerts: true);
-    // Refresh from AlAdhan API silently in background.
+    // Refresh from official Umm Al-Qura / AlAdhan API silently in background.
     unawaited(_refreshFromApi());
   }
 
@@ -135,7 +135,18 @@ class PrayerProvider extends ChangeNotifier {
 
       if (dayChanged) {
         _triggeredPrayerKey = null;
-        _schedule = _computeOffline();
+        final cached = _storage.prayerCacheBox.get(_cacheKey(_now));
+        if (cached != null) {
+          try {
+            _schedule = DayPrayerSchedule.fromJson(
+              jsonDecode(cached) as Map<String, dynamic>,
+            );
+          } catch (_) {
+            _schedule = _computeOffline();
+          }
+        } else {
+          _schedule = _computeOffline();
+        }
         _syncWidgetAndAlerts(rescheduleAlerts: true);
         unawaited(_refreshFromApi());
       } else if (current.minute != _lastSyncedMinute) {
@@ -170,18 +181,29 @@ class PrayerProvider extends ChangeNotifier {
   }
 
   Future<void> _refreshFromApi() async {
-    final apiSchedule = await _prayerService.fetchAlAdhan(
+    final schedules = await _prayerService.fetchOnlineSchedules(
       date: _now,
       latitude: _latitude,
       longitude: _longitude,
       method: _settings.calculationMethod,
     );
-    if (apiSchedule != null) {
-      _schedule = apiSchedule;
+    if (schedules.isEmpty) return;
+
+    DayPrayerSchedule? todaySchedule;
+    for (final s in schedules) {
       await _storage.prayerCacheBox.put(
-        _cacheKey(_now),
-        jsonEncode(apiSchedule.toJson()),
+        _cacheKey(s.date),
+        jsonEncode(s.toJson()),
       );
+      if (s.date.year == _now.year &&
+          s.date.month == _now.month &&
+          s.date.day == _now.day) {
+        todaySchedule = s;
+      }
+    }
+
+    if (todaySchedule != null) {
+      _schedule = todaySchedule;
       await _syncWidgetAndAlerts(rescheduleAlerts: true);
       notifyListeners();
     }
