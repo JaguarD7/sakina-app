@@ -1,0 +1,691 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/l10n/app_strings.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/utils/arabic_utils.dart';
+import '../../core/widgets/arabesque_painter.dart';
+import '../../data/models/prayer_models.dart';
+import '../../data/models/quran_models.dart';
+import '../../providers/athkar_provider.dart';
+import '../../providers/prayer_provider.dart';
+import '../../providers/quran_provider.dart';
+import '../../providers/settings_provider.dart';
+import '../../providers/update_provider.dart';
+import '../../services/notification_service.dart';
+
+class SettingsScreen extends StatelessWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = context.watch<SettingsProvider>();
+    final prayer = context.watch<PrayerProvider>();
+    final quran = context.watch<QuranProvider>();
+    final athkar = context.watch<AthkarProvider>();
+    final updater = context.watch<UpdateProvider>();
+    final isAr = settings.isArabic;
+
+    return SafeArea(
+      child: ListView(
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 32),
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  isAr ? 'المزيد والإعدادات' : 'More & Settings',
+                  style: const TextStyle(
+                    fontFamily: 'Amiri',
+                    fontSize: 28,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.deepForestOlive,
+                  ),
+                ),
+              ),
+              LanguageTogglePill(
+                isArabic: isAr,
+                onToggle: () async {
+                  await settings.setLanguage(isAr ? 'en' : 'ar');
+                  await Future.wait([
+                    prayer.syncWidgetNow(),
+                    quran.syncDailyAyahWidget(),
+                    athkar.syncWidgetNow(),
+                  ]);
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+
+          // Language Selector
+          _SettingsHeader(
+            isAr ? 'اللغة (العربية أساسية)' : 'Language (Arabic Primary)',
+          ),
+          const SizedBox(height: 8),
+          SakinaCard(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                const Icon(Icons.language_rounded, color: AppColors.deepForestOlive),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    isAr ? 'لغة التطبيق' : 'App Language',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                ChoiceChip(
+                  label: const Text('العربية'),
+                  selected: isAr,
+                  selectedColor: AppColors.deepForestOlive,
+                  labelStyle: TextStyle(
+                    color: isAr ? AppColors.pureWhite : AppColors.darkCharcoal,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  onSelected: (_) async {
+                    await settings.setLanguage('ar');
+                    await Future.wait([
+                      prayer.syncWidgetNow(),
+                      quran.syncDailyAyahWidget(),
+                      athkar.syncWidgetNow(),
+                    ]);
+                  },
+                ),
+                const SizedBox(width: 8),
+                ChoiceChip(
+                  label: const Text('English'),
+                  selected: !isAr,
+                  selectedColor: AppColors.deepForestOlive,
+                  labelStyle: TextStyle(
+                    color: !isAr ? AppColors.pureWhite : AppColors.darkCharcoal,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  onSelected: (_) async {
+                    await settings.setLanguage('en');
+                    await Future.wait([
+                      prayer.syncWidgetNow(),
+                      quran.syncDailyAyahWidget(),
+                      athkar.syncWidgetNow(),
+                    ]);
+                  },
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 18),
+
+          // Calculation Method
+          _SettingsHeader(isAr ? 'حساب المواقيت والتقويم الهجري' : 'Prayer & Hijri Calendar'),
+          const SizedBox(height: 8),
+          SakinaCard(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isAr ? 'طريقة الحساب' : 'Calculation Method',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.deepForestOlive,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  initialValue: settings.calculationMethod.id,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    filled: true,
+                    fillColor: AppColors.warmOffWhite,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: const BorderSide(color: AppColors.goldHairline),
+                    ),
+                    contentPadding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  ),
+                  items: CalculationMethodOption.all
+                      .map((m) => DropdownMenuItem(
+                            value: m.id,
+                            child: Text(
+                              m.label(isArabic: isAr),
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 13.5),
+                            ),
+                          ))
+                      .toList(),
+                  onChanged: (val) async {
+                    if (val == null) return;
+                    await settings.setCalculationMethod(val);
+                    await prayer.onSettingsChanged();
+                  },
+                ),
+                const SizedBox(height: 16),
+                const Divider(),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            isAr ? 'تعديل التاريخ الهجري' : 'Hijri Date Offset',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.deepForestOlive,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            prayer.hijriDateFormatted(isArabic: isAr),
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: AppColors.sandWarmGold,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton.filledTonal(
+                      style: IconButton.styleFrom(
+                        backgroundColor: AppColors.softGoldTint,
+                      ),
+                      onPressed: () async {
+                        HapticFeedback.selectionClick();
+                        await settings.setHijriOffset(settings.hijriOffsetDays - 1);
+                        await prayer.syncWidgetNow();
+                      },
+                      icon: const Icon(Icons.remove_rounded,
+                          color: AppColors.deepForestOlive),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Text(
+                        '${settings.hijriOffsetDays > 0 ? '+' : ''}${ArabicUtils.formatInt(settings.hijriOffsetDays, arabic: isAr)}',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.deepForestOlive,
+                        ),
+                      ),
+                    ),
+                    IconButton.filledTonal(
+                      style: IconButton.styleFrom(
+                        backgroundColor: AppColors.softGoldTint,
+                      ),
+                      onPressed: () async {
+                        HapticFeedback.selectionClick();
+                        await settings.setHijriOffset(settings.hijriOffsetDays + 1);
+                        await prayer.syncWidgetNow();
+                      },
+                      icon: const Icon(Icons.add_rounded,
+                          color: AppColors.deepForestOlive),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 18),
+
+          // Qari Voice Selector (16 Reciters)
+          _SettingsHeader(
+            isAr
+                ? 'القارئ وتلاوة القرآن (${ArabicUtils.formatInt(QariVoice.available.length)} قارئاً)'
+                : 'Quran Reciter (${QariVoice.available.length} Qaris)',
+          ),
+          const SizedBox(height: 8),
+          SakinaCard(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Column(
+              children: QariVoice.available.map((qari) {
+                final selected = settings.qari.id == qari.id;
+                return ListTile(
+                  dense: true,
+                  leading: Icon(
+                    selected
+                        ? Icons.radio_button_checked_rounded
+                        : Icons.radio_button_off_rounded,
+                    color: selected
+                        ? AppColors.mutedChampagneGold
+                        : AppColors.mutedOlive,
+                  ),
+                  title: Text(
+                    isAr ? qari.nameAr : qari.nameEn,
+                    style: TextStyle(
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                      color: AppColors.deepForestOlive,
+                    ),
+                  ),
+                  trailing: IconButton(
+                    tooltip: isAr ? 'تجربة الصوت' : 'Preview',
+                    onPressed: () {
+                      final fatiha = quran.surahByNumber(1);
+                      if (fatiha != null) {
+                        settings.setQari(qari.id);
+                        quran.playAyah(
+                          fatiha,
+                          fatiha.ayahs.first,
+                          continuous: true,
+                          stopAtSurahEnd: true,
+                        );
+                      }
+                    },
+                    icon: const Icon(
+                      Icons.play_circle_outline_rounded,
+                      color: AppColors.calmSageGreen,
+                    ),
+                  ),
+                  onTap: () => settings.setQari(qari.id),
+                );
+              }).toList(),
+            ),
+          ),
+
+          const SizedBox(height: 18),
+
+          // Automatic In-App Updates Card
+          _SettingsHeader(
+            isAr ? 'تحديثات التطبيق التلقائية' : 'Automatic App Updates',
+          ),
+          const SizedBox(height: 8),
+          SakinaCard(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.system_update_rounded,
+                      color: AppColors.deepForestOlive,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            isAr
+                                ? 'الإصدار الحالي: ${updater.currentVersionName}'
+                                : 'Current Version: ${updater.currentVersionName}',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.deepForestOlive,
+                            ),
+                          ),
+                          Text(
+                            updater.statusMessage ??
+                                (isAr
+                                    ? 'يفحص التطبيق التحديثات الجديدة تلقائياً عند التشغيل'
+                                    : 'Checks automatically for new updates on launch'),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.mutedOlive,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                if (updater.hasUpdate && updater.latestRelease != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.pastelSand,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(
+                      isAr
+                          ? 'الجديد في ${updater.latestRelease!.versionName}:\n${updater.latestRelease!.changelogAr}'
+                          : 'What\'s new in ${updater.latestRelease!.versionName}:\n${updater.latestRelease!.changelogEn}',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        height: 1.5,
+                        color: AppColors.deepForestOlive,
+                      ),
+                    ),
+                  ),
+                ],
+                if (updater.isDownloading) ...[
+                  const SizedBox(height: 12),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: LinearProgressIndicator(
+                      value: updater.downloadProgress / 100.0,
+                      minHeight: 7,
+                      backgroundColor: AppColors.softSand,
+                      valueColor: const AlwaysStoppedAnimation<Color>(
+                        AppColors.deepForestOlive,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    isAr
+                        ? 'جارٍ التنزيل: ${ArabicUtils.formatInt(updater.downloadProgress)}٪'
+                        : 'Downloading: ${updater.downloadProgress}%',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.deepForestOlive,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.deepForestOlive,
+                          side: const BorderSide(color: AppColors.sandWarmGold),
+                          padding: const EdgeInsets.symmetric(vertical: 11),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        onPressed: updater.isChecking || updater.isDownloading
+                            ? null
+                            : () => updater.checkForUpdates(silent: false),
+                        icon: updater.isChecking
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.refresh_rounded, size: 18),
+                        label: Text(
+                          isAr ? 'التحقق من التحديثات' : 'Check Updates',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                    if (updater.hasUpdate && !updater.isDownloading) ...[
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.deepForestOlive,
+                            foregroundColor: AppColors.goldLight,
+                            padding: const EdgeInsets.symmetric(vertical: 11),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          onPressed: updater.startUpdate,
+                          icon: const Icon(Icons.download_rounded, size: 18),
+                          label: Text(
+                            isAr ? 'تنزيل وتثبيت' : 'Install Update',
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 18),
+
+          // Notifications & Haptics
+          _SettingsHeader(isAr ? 'التنبيهات والتجربة' : 'Alerts & Feedback'),
+          const SizedBox(height: 8),
+          SakinaCard(
+            padding: const EdgeInsets.all(6),
+            child: Column(
+              children: [
+                SwitchListTile(
+                  title: Text(
+                    isAr ? 'اهتزاز المسبحة والأذكار' : 'Tasbih Haptic Feedback',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  activeThumbColor: AppColors.mutedChampagneGold,
+                  value: settings.tasbihHapticsEnabled,
+                  onChanged: settings.setTasbihHaptics,
+                ),
+                const Divider(indent: 16, endIndent: 16),
+                SwitchListTile(
+                  title: Text(
+                    isAr ? 'صوت نقر المسبحة' : 'Tasbih Click Sound',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  activeThumbColor: AppColors.mutedChampagneGold,
+                  value: settings.tasbihSoundEnabled,
+                  onChanged: settings.setTasbihSound,
+                ),
+                const Divider(indent: 16, endIndent: 16),
+                ListTile(
+                  leading: const Icon(
+                    Icons.notifications_active_outlined,
+                    color: AppColors.deepForestOlive,
+                  ),
+                  title: Text(
+                    isAr ? 'إرسال تنبيه صلاة تجريبي' : 'Send Test Prayer Alert',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () async {
+                    await context
+                        .read<NotificationService>()
+                        .showTestAlert(isArabic: isAr);
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          isAr
+                              ? 'تم إرسال إشعار تجريبي'
+                              : 'Test notification dispatched',
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 18),
+
+          // Android Home Screen Widgets Guide
+          _SettingsHeader(
+            isAr ? 'ودجات الشاشة الرئيسية (Android)' : 'Android Home Screen Widgets',
+          ),
+          const SizedBox(height: 8),
+          SakinaCard(
+            gradient: AppColors.heroGradient,
+            showArabesque: true,
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isAr
+                      ? 'ثبّت ودجات سَكِينَة على شاشتك الرئيسية:'
+                      : 'Add Sakina Widgets to your Home Screen:',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.mutedChampagneGold,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                _GuideStep(
+                  number: '1',
+                  text: isAr
+                      ? 'اضغط مطولاً على أي مساحة فارغة في الشاشة الرئيسية لهاتفك.'
+                      : 'Long-press any empty space on your Android home screen.',
+                ),
+                _GuideStep(
+                  number: '2',
+                  text: isAr
+                      ? 'اختر "الودجات / Widgets" ثم ابحث عن "سكينة".'
+                      : 'Select "Widgets" and scroll to "Sakina".',
+                ),
+                _GuideStep(
+                  number: '3',
+                  text: isAr
+                      ? 'اختر بين: الصلاة القادمة (٤×٢)، آية اليوم (٤×١)، أو ورد الأذكار والتسبيح (٢×٢).'
+                      : 'Drag Next Prayer (4×2), Daily Ayah (4×1), or Athkar & Tasbih (2×2).',
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.mutedChampagneGold,
+                      foregroundColor: AppColors.deepForestOliveDark,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    onPressed: () async {
+                      HapticFeedback.lightImpact();
+                      await Future.wait([
+                        prayer.syncWidgetNow(),
+                        quran.syncDailyAyahWidget(),
+                        athkar.syncWidgetNow(),
+                      ]);
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            isAr
+                                ? 'تمت مزامنة جميع الودجات بنجاح'
+                                : 'All Home Screen Widgets synced',
+                          ),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.sync_rounded),
+                    label: Text(
+                      isAr ? 'مزامنة الودجات الآن' : 'Sync Widgets Now',
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 22),
+
+          // Verified Sources Footer
+          Center(
+            child: Column(
+              children: [
+                Text(
+                  AppStrings.appNameAr,
+                  style: const TextStyle(
+                    fontFamily: 'Amiri',
+                    fontSize: 24,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.deepForestOlive,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  AppStrings.taglineAr,
+                  style: const TextStyle(
+                    fontFamily: 'Amiri',
+                    fontSize: 15,
+                    color: AppColors.sandWarmGold,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  isAr
+                      ? 'المصادر المعتمدة: مجمع الملك فهد • Tanzil.net • حصن المسلم • البخاري ومسلم • AlAdhan'
+                      : 'Sources: King Fahd Complex • Tanzil.net • Hisn al-Muslim • Bukhari & Muslim • AlAdhan',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.mutedOlive,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SettingsHeader extends StatelessWidget {
+  final String text;
+
+  const _SettingsHeader(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: const TextStyle(
+        fontSize: 13.5,
+        fontWeight: FontWeight.w800,
+        color: AppColors.calmSageGreen,
+      ),
+    );
+  }
+}
+
+class _GuideStep extends StatelessWidget {
+  final String number;
+  final String text;
+
+  const _GuideStep({required this.number, required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 22,
+            height: 22,
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppColors.mutedChampagneGold,
+            ),
+            child: Center(
+              child: Text(
+                number,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.deepForestOliveDark,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(
+                color: AppColors.warmOffWhite,
+                fontSize: 13,
+                height: 1.45,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

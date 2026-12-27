@@ -1,0 +1,67 @@
+name: sakina
+description: "Sakina (سَكِينَة) - Luxury Islamic Mobile App with verified Quran, Athkar, Duas, Prayer Times, Qibla, and Android Home Screen Widgets."
+publish_to: 'none'
+version: 1.2.0+3
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  material_ui: ^1.1.0
+  cupertino_icons: ^1.0.8
+  provider: ^6.1.6
+  adhan_dart: ^2.0.2
+  hijri: ^3.0.1
+  hive_ce: ^2.26.7
+  hive_ce_flutter: ^2.6.4
+  shared_preferences: ^2.5.6
+  home_widget: ^0.11.0
+  flutter_local_notifications: ^23.2.0
+  timezone: ^0.11.2
+  just_audio: ^0.10.6
+  geolocator: ^14.2.0
+  geocoding: ^5.1.0
+  sensors_plus: ^7.1.1
+  permission_handler: ^13.1.1
+  http: ^1.7.0
+  intl: any
+  share_plus: ^13.3.1
+  package_info_plus: ^10.2.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/data/quran_uthmani.json
+    - assets/data/tafsir_muyassar.json
+    - assets/data/translation_en_sahih.json
+
+  fonts:
+    - family: Amiri
+      fonts:
+        - asset: assets/fonts/Amiri-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Amiri-Bold.ttf
+          weight: 700
+    - family: Tajawal
+      fonts:
+        - asset: assets/fonts/Tajawal-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Tajawal-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Tajawal-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Tajawal-ExtraBold.ttf
+          weight: 800
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Variable.ttf

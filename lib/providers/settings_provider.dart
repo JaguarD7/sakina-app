@@ -1,0 +1,127 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/models/prayer_models.dart';
+import '../data/models/quran_models.dart';
+import '../services/storage_service.dart';
+
+class SettingsProvider extends ChangeNotifier {
+  final StorageService _storage;
+
+  String _languageCode = 'ar';
+  String _calculationMethodId = 'umm_al_qura';
+  int _hijriOffsetDays = 0;
+  String _qariId = QariVoice.available.first.id;
+  double _quranFontSize = 25;
+  bool _quranNightMode = false;
+  bool _tasbihSoundEnabled = true;
+  bool _tasbihHapticsEnabled = true;
+  final Map<PrayerName, PrayerAlertMode> _alertModes = {
+    PrayerName.fajr: PrayerAlertMode.adhan,
+    PrayerName.sunrise: PrayerAlertMode.silent,
+    PrayerName.dhuhr: PrayerAlertMode.adhan,
+    PrayerName.asr: PrayerAlertMode.adhan,
+    PrayerName.maghrib: PrayerAlertMode.adhan,
+    PrayerName.isha: PrayerAlertMode.adhan,
+  };
+
+  SettingsProvider(this._storage) {
+    _load();
+  }
+
+  void _load() {
+    final box = _storage.settingsBox;
+    _languageCode = box.get('languageCode', defaultValue: 'ar') as String;
+    _calculationMethodId =
+        box.get('calculationMethodId', defaultValue: 'umm_al_qura') as String;
+    _hijriOffsetDays = (box.get('hijriOffsetDays', defaultValue: 0) as int).clamp(-2, 2);
+    _qariId = box.get('qariId', defaultValue: QariVoice.available.first.id) as String;
+    _quranFontSize =
+        (box.get('quranFontSize', defaultValue: 25.0) as num).toDouble().clamp(18, 38);
+    _quranNightMode = box.get('quranNightMode', defaultValue: false) as bool;
+    _tasbihSoundEnabled = box.get('tasbihSoundEnabled', defaultValue: true) as bool;
+    _tasbihHapticsEnabled = box.get('tasbihHapticsEnabled', defaultValue: true) as bool;
+
+    for (final p in PrayerName.values) {
+      final raw = box.get('alert_${p.name}') as String?;
+      if (raw != null) {
+        _alertModes[p] = PrayerAlertModeX.fromName(raw);
+      }
+    }
+  }
+
+  String get languageCode => _languageCode;
+  bool get isArabic => _languageCode == 'ar';
+  Locale get locale => Locale(_languageCode);
+  CalculationMethodOption get calculationMethod =>
+      CalculationMethodOption.byId(_calculationMethodId);
+  int get hijriOffsetDays => _hijriOffsetDays;
+  QariVoice get qari => QariVoice.byId(_qariId);
+  double get quranFontSize => _quranFontSize;
+  bool get quranNightMode => _quranNightMode;
+  bool get tasbihSoundEnabled => _tasbihSoundEnabled;
+  bool get tasbihHapticsEnabled => _tasbihHapticsEnabled;
+  Map<PrayerName, PrayerAlertMode> get alertModes => Map.unmodifiable(_alertModes);
+
+  PrayerAlertMode alertModeFor(PrayerName prayer) =>
+      _alertModes[prayer] ?? PrayerAlertMode.notification;
+
+  Future<void> setLanguage(String code) async {
+    if (_languageCode == code) return;
+    _languageCode = code;
+    await _storage.settingsBox.put('languageCode', code);
+    notifyListeners();
+  }
+
+  Future<void> setCalculationMethod(String methodId) async {
+    if (_calculationMethodId == methodId) return;
+    _calculationMethodId = methodId;
+    await _storage.settingsBox.put('calculationMethodId', methodId);
+    notifyListeners();
+  }
+
+  Future<void> setHijriOffset(int days) async {
+    final clamped = days.clamp(-2, 2);
+    if (_hijriOffsetDays == clamped) return;
+    _hijriOffsetDays = clamped;
+    await _storage.settingsBox.put('hijriOffsetDays', clamped);
+    notifyListeners();
+  }
+
+  Future<void> setQari(String qariId) async {
+    if (_qariId == qariId) return;
+    _qariId = qariId;
+    await _storage.settingsBox.put('qariId', qariId);
+    notifyListeners();
+  }
+
+  Future<void> setQuranFontSize(double size) async {
+    final clamped = size.clamp(18.0, 38.0);
+    _quranFontSize = clamped;
+    await _storage.settingsBox.put('quranFontSize', clamped);
+    notifyListeners();
+  }
+
+  Future<void> toggleQuranNightMode() async {
+    _quranNightMode = !_quranNightMode;
+    await _storage.settingsBox.put('quranNightMode', _quranNightMode);
+    notifyListeners();
+  }
+
+  Future<void> setTasbihSound(bool enabled) async {
+    _tasbihSoundEnabled = enabled;
+    await _storage.settingsBox.put('tasbihSoundEnabled', enabled);
+    notifyListeners();
+  }
+
+  Future<void> setTasbihHaptics(bool enabled) async {
+    _tasbihHapticsEnabled = enabled;
+    await _storage.settingsBox.put('tasbihHapticsEnabled', enabled);
+    notifyListeners();
+  }
+
+  Future<void> setAlertMode(PrayerName prayer, PrayerAlertMode mode) async {
+    _alertModes[prayer] = mode;
+    await _storage.settingsBox.put('alert_${prayer.name}', mode.name);
+    notifyListeners();
+  }
+}

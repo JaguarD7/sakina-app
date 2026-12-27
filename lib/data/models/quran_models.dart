@@ -1,0 +1,355 @@
+import '../../core/utils/arabic_utils.dart';
+
+class Ayah {
+  final int numberInSurah;
+  final int globalNumber;
+  final int juz;
+  final int page;
+  final String text;
+  final String normalizedText;
+
+  Ayah({
+    required this.numberInSurah,
+    required this.globalNumber,
+    required this.juz,
+    required this.page,
+    required this.text,
+  }) : normalizedText = ArabicUtils.normalizeArabic(text);
+
+  factory Ayah.fromJson(Map<String, dynamic> json) {
+    return Ayah(
+      numberInSurah: json['n'] as int,
+      globalNumber: json['g'] as int,
+      juz: json['j'] as int,
+      page: json['p'] as int,
+      text: json['t'] as String,
+    );
+  }
+}
+
+class Surah {
+  final int number;
+  final String name;
+  final String englishName;
+  final String englishTranslation;
+  final String revelationType;
+  final List<Ayah> ayahs;
+  final String normalizedName;
+
+  Surah({
+    required this.number,
+    required this.name,
+    required this.englishName,
+    required this.englishTranslation,
+    required this.revelationType,
+    required this.ayahs,
+  }) : normalizedName = ArabicUtils.normalizeArabic(
+          name.replaceFirst('سُورَةُ ', '').replaceFirst('سورة ', ''),
+        );
+
+  bool get isMeccan => revelationType.toLowerCase() == 'meccan';
+  bool get showBasmalahHeader => number != 1 && number != 9;
+
+  String get cleanArabicName =>
+      name.replaceFirst('سُورَةُ ', '').replaceFirst('سورة ', '').trim();
+
+  String revelationLabel({required bool isArabic}) => isArabic
+      ? (isMeccan ? 'مكية' : 'مدنية')
+      : (isMeccan ? 'Meccan' : 'Medinan');
+
+  factory Surah.fromJson(Map<String, dynamic> json) {
+    final rawAyahs = json['a'] as List<dynamic>;
+    return Surah(
+      number: json['n'] as int,
+      name: json['name'] as String,
+      englishName: json['en'] as String,
+      englishTranslation: json['ent'] as String,
+      revelationType: json['rev'] as String,
+      ayahs: rawAyahs
+          .map((e) => Ayah.fromJson(e as Map<String, dynamic>))
+          .toList(growable: false),
+    );
+  }
+}
+
+class JuzMeta {
+  final int number;
+  final String arabicName;
+  final int startSurah;
+  final int startAyah;
+
+  const JuzMeta({
+    required this.number,
+    required this.arabicName,
+    required this.startSurah,
+    required this.startAyah,
+  });
+
+  static const List<JuzMeta> all = [
+    JuzMeta(number: 1, arabicName: 'الم', startSurah: 1, startAyah: 1),
+    JuzMeta(number: 2, arabicName: 'سيقول', startSurah: 2, startAyah: 142),
+    JuzMeta(number: 3, arabicName: 'تلك الرسل', startSurah: 2, startAyah: 253),
+    JuzMeta(number: 4, arabicName: 'لن تنالوا', startSurah: 3, startAyah: 93),
+    JuzMeta(number: 5, arabicName: 'والمحصنات', startSurah: 4, startAyah: 24),
+    JuzMeta(number: 6, arabicName: 'لا يحب الله', startSurah: 4, startAyah: 148),
+    JuzMeta(number: 7, arabicName: 'وإذا سمعوا', startSurah: 5, startAyah: 82),
+    JuzMeta(number: 8, arabicName: 'ولو أننا', startSurah: 6, startAyah: 111),
+    JuzMeta(number: 9, arabicName: 'قال الملأ', startSurah: 7, startAyah: 88),
+    JuzMeta(number: 10, arabicName: 'واعلموا', startSurah: 8, startAyah: 41),
+    JuzMeta(number: 11, arabicName: 'يعتذرون', startSurah: 9, startAyah: 93),
+    JuzMeta(number: 12, arabicName: 'وما من دابة', startSurah: 11, startAyah: 6),
+    JuzMeta(number: 13, arabicName: 'وما أبرئ', startSurah: 12, startAyah: 53),
+    JuzMeta(number: 14, arabicName: 'ربما', startSurah: 15, startAyah: 1),
+    JuzMeta(number: 15, arabicName: 'سبحان الذي', startSurah: 17, startAyah: 1),
+    JuzMeta(number: 16, arabicName: 'قال ألم', startSurah: 18, startAyah: 75),
+    JuzMeta(number: 17, arabicName: 'اقترب للناس', startSurah: 21, startAyah: 1),
+    JuzMeta(number: 18, arabicName: 'قد أفلح', startSurah: 23, startAyah: 1),
+    JuzMeta(number: 19, arabicName: 'وقال الذين', startSurah: 25, startAyah: 21),
+    JuzMeta(number: 20, arabicName: 'أمن خلق', startSurah: 27, startAyah: 56),
+    JuzMeta(number: 21, arabicName: 'اتل ما أوحي', startSurah: 29, startAyah: 46),
+    JuzMeta(number: 22, arabicName: 'ومن يقنت', startSurah: 33, startAyah: 31),
+    JuzMeta(number: 23, arabicName: 'وما لي', startSurah: 36, startAyah: 28),
+    JuzMeta(number: 24, arabicName: 'فمن أظلم', startSurah: 39, startAyah: 32),
+    JuzMeta(number: 25, arabicName: 'إليه يرد', startSurah: 41, startAyah: 47),
+    JuzMeta(number: 26, arabicName: 'حم', startSurah: 46, startAyah: 1),
+    JuzMeta(number: 27, arabicName: 'قال فما خطبكم', startSurah: 51, startAyah: 31),
+    JuzMeta(number: 28, arabicName: 'قد سمع الله', startSurah: 58, startAyah: 1),
+    JuzMeta(number: 29, arabicName: 'تبارك الذي', startSurah: 67, startAyah: 1),
+    JuzMeta(number: 30, arabicName: 'عم', startSurah: 78, startAyah: 1),
+  ];
+}
+
+class QuranBookmark {
+  final int surahNumber;
+  final int ayahNumber;
+  final String surahName;
+  final String preview;
+  final DateTime savedAt;
+
+  const QuranBookmark({
+    required this.surahNumber,
+    required this.ayahNumber,
+    required this.surahName,
+    required this.preview,
+    required this.savedAt,
+  });
+
+  String get id => '$surahNumber:$ayahNumber';
+
+  Map<String, dynamic> toJson() => {
+        'surahNumber': surahNumber,
+        'ayahNumber': ayahNumber,
+        'surahName': surahName,
+        'preview': preview,
+        'savedAt': savedAt.toIso8601String(),
+      };
+
+  factory QuranBookmark.fromJson(Map<String, dynamic> json) => QuranBookmark(
+        surahNumber: json['surahNumber'] as int,
+        ayahNumber: json['ayahNumber'] as int,
+        surahName: json['surahName'] as String,
+        preview: json['preview'] as String,
+        savedAt: DateTime.tryParse(json['savedAt'] as String? ?? '') ?? DateTime.now(),
+      );
+}
+
+class QariVoice {
+  final String id;
+  final String nameAr;
+  final String nameEn;
+  final String styleAr;
+  final String? islamicNetworkBitrate;
+  final String? everyAyahFolder;
+
+  const QariVoice({
+    required this.id,
+    required this.nameAr,
+    required this.nameEn,
+    this.styleAr = 'مرتّل',
+    this.islamicNetworkBitrate,
+    this.everyAyahFolder,
+  });
+
+  String audioUrlFor(int surahNumber, int ayahNumber, int globalAyahNumber) {
+    if (everyAyahFolder != null) {
+      final s = surahNumber.toString().padLeft(3, '0');
+      final a = ayahNumber.toString().padLeft(3, '0');
+      return 'https://everyayah.com/data/$everyAyahFolder/$s$a.mp3';
+    }
+    final bitrate = islamicNetworkBitrate ?? '128';
+    return 'https://cdn.islamic.network/quran/audio/$bitrate/$id/$globalAyahNumber.mp3';
+  }
+
+  String audioUrlForGlobalAyah(int globalAyahNumber) =>
+      audioUrlFor(1, 1, globalAyahNumber);
+
+  /// 16 verified Arabic verse-by-verse reciters (all confirmed HTTP 200).
+  static const List<QariVoice> available = [
+    QariVoice(
+      id: 'ar.alafasy',
+      nameAr: 'مشاري راشد العفاسي',
+      nameEn: 'Mishary Rashid Alafasy',
+      islamicNetworkBitrate: '128',
+    ),
+    QariVoice(
+      id: 'ar.mahermuaiqly',
+      nameAr: 'ماهر المعيقلي',
+      nameEn: 'Maher Al-Muaiqly',
+      islamicNetworkBitrate: '128',
+    ),
+    QariVoice(
+      id: 'ea.yasser',
+      nameAr: 'ياسر الدوسري',
+      nameEn: 'Yasser Ad-Dussary',
+      everyAyahFolder: 'Yasser_Ad-Dussary_128kbps',
+    ),
+    QariVoice(
+      id: 'ea.qatami',
+      nameAr: 'ناصر القطامي',
+      nameEn: 'Nasser Al-Qatami',
+      everyAyahFolder: 'Nasser_Alqatami_128kbps',
+    ),
+    QariVoice(
+      id: 'ar.abdurrahmaansudais',
+      nameAr: 'عبدالرحمن السديس',
+      nameEn: 'Abdurrahman As-Sudais',
+      islamicNetworkBitrate: '192',
+    ),
+    QariVoice(
+      id: 'ar.saoodshuraym',
+      nameAr: 'سعود الشريم',
+      nameEn: 'Saud Ash-Shuraim',
+      islamicNetworkBitrate: '64',
+    ),
+    QariVoice(
+      id: 'ea.ghamdi',
+      nameAr: 'سعد الغامدي',
+      nameEn: 'Saad Al-Ghamdi',
+      everyAyahFolder: 'Ghamadi_40kbps',
+    ),
+    QariVoice(
+      id: 'ar.ahmedajamy',
+      nameAr: 'أحمد بن علي العجمي',
+      nameEn: 'Ahmed Al-Ajamy',
+      islamicNetworkBitrate: '128',
+    ),
+    QariVoice(
+      id: 'ar.shaatree',
+      nameAr: 'أبو بكر الشاطري',
+      nameEn: 'Abu Bakr Ash-Shatri',
+      islamicNetworkBitrate: '128',
+    ),
+    QariVoice(
+      id: 'ar.hudhaify',
+      nameAr: 'علي بن عبدالرحمن الحذيفي',
+      nameEn: 'Ali Al-Hudhaify',
+      islamicNetworkBitrate: '128',
+    ),
+    QariVoice(
+      id: 'ar.muhammadayyoub',
+      nameAr: 'محمد أيوب',
+      nameEn: 'Muhammad Ayyoub',
+      islamicNetworkBitrate: '128',
+    ),
+    QariVoice(
+      id: 'ar.hanirifai',
+      nameAr: 'هاني الرفاعي',
+      nameEn: 'Hani Ar-Rifai',
+      islamicNetworkBitrate: '192',
+    ),
+    QariVoice(
+      id: 'ar.muhammadjibreel',
+      nameAr: 'محمد جبريل',
+      nameEn: 'Muhammad Jibreel',
+      islamicNetworkBitrate: '128',
+    ),
+    QariVoice(
+      id: 'ar.husary',
+      nameAr: 'محمود خليل الحصري',
+      nameEn: 'Mahmoud Khalil Al-Husary',
+      islamicNetworkBitrate: '128',
+    ),
+    QariVoice(
+      id: 'ar.minshawi',
+      nameAr: 'محمد صديق المنشاوي',
+      nameEn: 'Muhammad Siddiq Al-Minshawi',
+      islamicNetworkBitrate: '128',
+    ),
+    QariVoice(
+      id: 'ar.abdulsamad',
+      nameAr: 'عبدالباسط عبدالصمد',
+      nameEn: 'Abdul Basit Abdus Samad',
+      islamicNetworkBitrate: '64',
+    ),
+  ];
+
+  static QariVoice byId(String id) => available.firstWhere(
+        (q) => q.id == id,
+        orElse: () => available.first,
+      );
+}
+
+class DailyAyahRef {
+  final int surah;
+  final int ayah;
+
+  const DailyAyahRef(this.surah, this.ayah);
+
+  /// Curated serene & uplifting verses verified directly from `quran_uthmani.json.gz`.
+  static const List<DailyAyahRef> curated = [
+    DailyAyahRef(13, 28), // ألا بذكر الله تطمئن القلوب
+    DailyAyahRef(2, 286),
+    DailyAyahRef(94, 5),
+    DailyAyahRef(94, 6),
+    DailyAyahRef(2, 152),
+    DailyAyahRef(2, 153),
+    DailyAyahRef(2, 186),
+    DailyAyahRef(3, 139),
+    DailyAyahRef(3, 159),
+    DailyAyahRef(3, 173),
+    DailyAyahRef(9, 40),
+    DailyAyahRef(9, 51),
+    DailyAyahRef(14, 7),
+    DailyAyahRef(16, 97),
+    DailyAyahRef(20, 46),
+    DailyAyahRef(24, 35),
+    DailyAyahRef(29, 69),
+    DailyAyahRef(33, 41),
+    DailyAyahRef(39, 53),
+    DailyAyahRef(40, 60),
+    DailyAyahRef(48, 4),
+    DailyAyahRef(50, 16),
+    DailyAyahRef(55, 60),
+    DailyAyahRef(57, 4),
+    DailyAyahRef(59, 23),
+    DailyAyahRef(65, 3),
+    DailyAyahRef(67, 2),
+    DailyAyahRef(73, 8),
+    DailyAyahRef(93, 3),
+    DailyAyahRef(93, 5),
+  ];
+
+  static DailyAyahRef forDate(DateTime date) {
+    final dayOfYear = date.difference(DateTime(date.year, 1, 1)).inDays;
+    return curated[dayOfYear % curated.length];
+  }
+}
+
+class AyahSearchResult {
+  final Surah surah;
+  final Ayah ayah;
+
+  const AyahSearchResult({required this.surah, required this.ayah});
+}
+
+class DailyAyahData {
+  final Surah surah;
+  final Ayah ayah;
+  final String? translation;
+
+  const DailyAyahData({
+    required this.surah,
+    required this.ayah,
+    this.translation,
+  });
+}

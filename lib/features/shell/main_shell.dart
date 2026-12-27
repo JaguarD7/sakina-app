@@ -1,0 +1,238 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/theme/app_colors.dart';
+import '../../providers/athkar_provider.dart';
+import '../../providers/quran_provider.dart';
+import '../../providers/settings_provider.dart';
+import '../../services/home_widget_bridge.dart';
+import '../athkar/athkar_screen.dart';
+import '../home/home_screen.dart';
+import '../prayer/prayer_qibla_screen.dart';
+import '../quran/quran_screen.dart';
+import '../quran/surah_reader_screen.dart';
+import '../settings/settings_screen.dart';
+
+/// Persistent 5-tab navigation shell with widget deep-link routing & lifecycle sync.
+class MainShell extends StatefulWidget {
+  const MainShell({super.key});
+
+  @override
+  State<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
+  int _selectedIndex = 0;
+  StreamSubscription<Uri?>? _widgetClickSub;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _initWidgetDeepLinks();
+  }
+
+  void _initWidgetDeepLinks() {
+    if (kIsWeb) return;
+    try {
+      HomeWidgetBridge.initiallyLaunchedFromHomeWidget().then((uri) {
+        if (uri != null && mounted) _handleDeepLink(uri);
+      }).catchError((_) {});
+      _widgetClickSub = HomeWidgetBridge.widgetClicked.listen(
+        (uri) {
+          if (uri != null && mounted) _handleDeepLink(uri);
+        },
+        onError: (_) {},
+      );
+    } catch (_) {}
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      unawaited(context.read<AthkarProvider>().reconcileFromWidget());
+    }
+  }
+
+  void _handleDeepLink(Uri uri) {
+    if (uri.scheme != 'sakina') return;
+    switch (uri.host) {
+      case 'prayers':
+        setState(() => _selectedIndex = 3);
+        break;
+      case 'athkar':
+        setState(() => _selectedIndex = 2);
+        break;
+      case 'ayah':
+        setState(() => _selectedIndex = 1);
+        final s = int.tryParse(uri.queryParameters['surah'] ?? '');
+        final a = int.tryParse(uri.queryParameters['ayah'] ?? '');
+        if (s != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            final qp = context.read<QuranProvider>();
+            final surah = qp.surahByNumber(s);
+            if (surah != null) {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => SurahReaderScreen(
+                    surah: surah,
+                    initialAyah: a ?? 1,
+                  ),
+                ),
+              );
+            }
+          });
+        }
+        break;
+    }
+  }
+
+  void _switchTab(int index) {
+    if (index == _selectedIndex) return;
+    HapticFeedback.selectionClick();
+    setState(() => _selectedIndex = index);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _widgetClickSub?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isAr = context.watch<SettingsProvider>().isArabic;
+
+    final screens = [
+      HomeScreen(onNavigateTab: _switchTab),
+      const QuranScreen(),
+      const AthkarScreen(),
+      const PrayerQiblaScreen(),
+      const SettingsScreen(),
+    ];
+
+    final navItems = [
+      _NavItem(
+        icon: Icons.home_outlined,
+        activeIcon: Icons.home_rounded,
+        label: isAr ? 'الرئيسية' : 'Home',
+      ),
+      _NavItem(
+        icon: Icons.menu_book_outlined,
+        activeIcon: Icons.menu_book_rounded,
+        label: isAr ? 'القرآن' : 'Quran',
+      ),
+      _NavItem(
+        icon: Icons.spa_outlined,
+        activeIcon: Icons.spa_rounded,
+        label: isAr ? 'الأذكار' : 'Athkar',
+      ),
+      _NavItem(
+        icon: Icons.mosque_outlined,
+        activeIcon: Icons.mosque_rounded,
+        label: isAr ? 'المواقيت' : 'Prayer',
+      ),
+      _NavItem(
+        icon: Icons.more_horiz_rounded,
+        activeIcon: Icons.more_horiz_rounded,
+        label: isAr ? 'المزيد' : 'More',
+      ),
+    ];
+
+    return Scaffold(
+      body: IndexedStack(
+        index: _selectedIndex,
+        children: screens,
+      ),
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          color: AppColors.softCardElevated,
+          border: const Border(
+            top: BorderSide(color: AppColors.goldHairline, width: 0.9),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.deepForestOlive.withValues(alpha: 0.06),
+              blurRadius: 16,
+              offset: const Offset(0, -3),
+            ),
+          ],
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: List.generate(navItems.length, (i) {
+                final item = navItems[i];
+                final active = i == _selectedIndex;
+                return Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _switchTab(i),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      decoration: BoxDecoration(
+                        color: active
+                            ? AppColors.pastelSage.withValues(alpha: 0.72)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            active ? item.activeIcon : item.icon,
+                            size: 22,
+                            color: active
+                                ? AppColors.deepForestOlive
+                                : AppColors.mutedOlive,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            item.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight:
+                                  active ? FontWeight.w800 : FontWeight.w500,
+                              color: active
+                                  ? AppColors.deepForestOlive
+                                  : AppColors.mutedOlive,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NavItem {
+  final IconData icon;
+  final IconData activeIcon;
+  final String label;
+
+  const _NavItem({
+    required this.icon,
+    required this.activeIcon,
+    required this.label,
+  });
+}

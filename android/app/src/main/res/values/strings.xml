@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Sakina</string>
+    <string name="widget_next_prayer_title">Sakina — Next Prayer</string>
+    <string name="widget_next_prayer_desc">Hijri date, city, next prayer countdown, and daily prayer timeline</string>
+    <string name="widget_daily_ayah_title">Sakina — Daily Ayah</string>
+    <string name="widget_daily_ayah_desc">Verified Quranic verse of the day with one-tap reading</string>
+    <string name="widget_athkar_title">Sakina — Athkar &amp; Tasbih</string>
+    <string name="widget_athkar_desc">Daily Athkar progress and quick-tap Tasbih counter</string>
+</resources>

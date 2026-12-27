@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">سكينة</string>
+    <string name="widget_next_prayer_title">سكينة — الصلاة القادمة</string>
+    <string name="widget_next_prayer_desc">التاريخ الهجري، المدينة، العد التنازلي للصلاة القادمة وجدول الصلوات</string>
+    <string name="widget_daily_ayah_title">سكينة — آية اليوم</string>
+    <string name="widget_daily_ayah_desc">آية قرآنية موثقة يومياً مع فتح مباشر في المصحف</string>
+    <string name="widget_athkar_title">سكينة — الأذكار والتسبيح</string>
+    <string name="widget_athkar_desc">نسبة إنجاز ورد الأذكار اليومي وعداد تسبيح سريع</string>
+</resources>

@@ -1,0 +1,387 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/theme/app_colors.dart';
+import '../../core/utils/arabic_utils.dart';
+import '../../core/widgets/arabesque_painter.dart';
+import '../../data/models/prayer_models.dart';
+import '../../providers/prayer_provider.dart';
+import '../../providers/settings_provider.dart';
+import 'qibla_compass_widget.dart';
+
+class PrayerQiblaScreen extends StatelessWidget {
+  const PrayerQiblaScreen({super.key});
+
+  Future<void> _showCityPicker(
+    BuildContext context,
+    PrayerProvider prayer,
+    bool isAr,
+  ) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) {
+        return DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.65,
+          maxChildSize: 0.88,
+          builder: (_, controller) => Column(
+            children: [
+              const SizedBox(height: 12),
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.goldHairline,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  isAr ? 'اختر المدينة' : 'Select City',
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.deepForestOlive,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: ListView.separated(
+                  controller: controller,
+                  itemCount: CityOption.presets.length,
+                  separatorBuilder: (_, _) => const Divider(indent: 16, endIndent: 16),
+                  itemBuilder: (_, i) {
+                    final city = CityOption.presets[i];
+                    return ListTile(
+                      leading: const Icon(
+                        Icons.location_on_outlined,
+                        color: AppColors.sandWarmGold,
+                      ),
+                      title: Text(
+                        city.label(isArabic: isAr),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.deepForestOlive,
+                        ),
+                      ),
+                      subtitle: Text(
+                        isAr ? city.countryAr : city.countryEn,
+                        style: const TextStyle(color: AppColors.mutedOlive),
+                      ),
+                      onTap: () {
+                        prayer.selectCity(city);
+                        Navigator.of(ctx).pop();
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  IconData _modeIcon(PrayerAlertMode mode) {
+    switch (mode) {
+      case PrayerAlertMode.adhan:
+        return Icons.volume_up_rounded;
+      case PrayerAlertMode.takbeer:
+        return Icons.notifications_active_rounded;
+      case PrayerAlertMode.notification:
+        return Icons.notifications_outlined;
+      case PrayerAlertMode.silent:
+        return Icons.notifications_off_outlined;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = context.watch<SettingsProvider>();
+    final prayer = context.watch<PrayerProvider>();
+    final isAr = settings.isArabic;
+    final nextName = prayer.nextPrayer.name;
+
+    return SafeArea(
+      child: ListView(
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  isAr ? 'المواقيت والقبلة' : 'Prayer Times & Qibla',
+                  style: const TextStyle(
+                    fontFamily: 'Amiri',
+                    fontSize: 28,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.deepForestOlive,
+                  ),
+                ),
+              ),
+              LanguageTogglePill(
+                isArabic: isAr,
+                onToggle: () async {
+                  await settings.setLanguage(isAr ? 'en' : 'ar');
+                  await prayer.syncWidgetNow();
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          // Location Banner
+          SakinaCard(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            borderRadius: 18,
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: AppColors.softGoldTint,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.location_on_rounded,
+                    color: AppColors.deepForestOlive,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        prayer.cityName(isArabic: isAr),
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.deepForestOlive,
+                        ),
+                      ),
+                      Text(
+                        '${settings.calculationMethod.label(isArabic: isAr)} • ${prayer.schedule.source == 'aladhan' ? (isAr ? 'محدّث' : 'Live') : (isAr ? 'فلكي محلي' : 'Offline')}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: AppColors.mutedOlive,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: isAr ? 'تحديث GPS' : 'Refresh GPS',
+                  onPressed: prayer.isRefreshing
+                      ? null
+                      : () async {
+                          final ok = await prayer.refreshLocationWithGps();
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                ok
+                                    ? (isAr
+                                        ? 'تم تحديث الموقع بنجاح'
+                                        : 'Location updated via GPS')
+                                    : (isAr
+                                        ? 'تعذّر تحديد الموقع تلقائياً — يمكنك اختيار المدينة يدوياً'
+                                        : 'GPS unavailable — choose your city manually'),
+                              ),
+                            ),
+                          );
+                        },
+                  icon: prayer.isRefreshing
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.deepForestOlive,
+                          ),
+                        )
+                      : const Icon(
+                          Icons.my_location_rounded,
+                          color: AppColors.deepForestOlive,
+                          size: 20,
+                        ),
+                ),
+                IconButton(
+                  tooltip: isAr ? 'تغيير المدينة' : 'Change City',
+                  onPressed: () => _showCityPicker(context, prayer, isAr),
+                  icon: const Icon(
+                    Icons.edit_location_alt_outlined,
+                    color: AppColors.sandWarmGold,
+                    size: 20,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          // Interactive Animated Qibla Compass
+          QiblaCompassWidget(
+            qiblaBearingDeg: prayer.qiblaBearing,
+            distanceKm: prayer.distanceToKaabaKm,
+            latitude: prayer.latitude,
+            longitude: prayer.longitude,
+            isArabic: isAr,
+          ),
+
+          const SizedBox(height: 22),
+
+          // Adhan & Notification Controller Header
+          Row(
+            children: [
+              Text(
+                isAr ? 'مواقيت اليوم والتنبيهات' : 'Today\'s Schedule & Alerts',
+                style: const TextStyle(
+                  fontSize: 16.5,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.deepForestOlive,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                isAr ? 'اضغط على الجرس للتبديل' : 'Tap bell to switch',
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  color: AppColors.mutedOlive,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+
+          ...prayer.schedule.entries.map((entry) {
+            final isNext = entry.name == nextName;
+            final mode = settings.alertModeFor(entry.name);
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: SakinaCard(
+                color: isNext
+                    ? AppColors.deepForestOlive
+                    : AppColors.softCardTint,
+                borderRadius: 18,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: isNext
+                            ? AppColors.mutedChampagneGold
+                            : AppColors.calmSageGreen.withValues(alpha: 0.45),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            entry.name.label(isArabic: isAr),
+                            style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
+                              color: isNext
+                                  ? AppColors.pureWhite
+                                  : AppColors.darkCharcoal,
+                            ),
+                          ),
+                          if (isNext)
+                            Text(
+                              isAr ? 'الصلاة القادمة' : 'Next Prayer',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: AppColors.mutedChampagneGold,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      ArabicUtils.formatTime(entry.time, isArabic: isAr),
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: isNext
+                            ? AppColors.mutedChampagneGold
+                            : AppColors.deepForestOlive,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    if (entry.name.isObligatory)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () async {
+                          HapticFeedback.selectionClick();
+                          final nextIdx =
+                              (mode.index + 1) % PrayerAlertMode.values.length;
+                          final nextMode = PrayerAlertMode.values[nextIdx];
+                          await settings.setAlertMode(entry.name, nextMode);
+                          await prayer.onSettingsChanged();
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 9, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: isNext
+                                ? Colors.white.withValues(alpha: 0.12)
+                                : AppColors.softGoldTint,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                _modeIcon(mode),
+                                size: 15,
+                                color: mode == PrayerAlertMode.silent
+                                    ? (isNext
+                                        ? Colors.white54
+                                        : AppColors.mutedOlive)
+                                    : (isNext
+                                        ? AppColors.mutedChampagneGold
+                                        : AppColors.deepForestOlive),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                mode.label(isArabic: isAr),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: isNext
+                                      ? AppColors.warmOffWhite
+                                      : AppColors.deepForestOlive,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+}

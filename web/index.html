@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="description" content="سكينة (Sakina) — المصحف الورقي 604 صفحة، 16 قارئاً، أذكار حصن المسلم، مواقيت الصلاة وبوصلة القبلة.">
+
+  <!-- iPhone / iOS Standalone PWA Meta Tags -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="سكينة">
+  <meta name="theme-color" content="#1F3B29">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="favicon.png">
+
+  <title>سَكِينَة — Sakina</title>
+  <link rel="manifest" href="manifest.json">
+
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      background-color: #1F3B29;
+      overflow: hidden;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    #sakina-loader {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 42%, #2B4B36 0%, #1F3B29 60%, #15291C 100%);
+      color: #E8CA79;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      z-index: 9999;
+      transition: opacity 0.45s ease;
+    }
+    #sakina-loader img {
+      width: 92px;
+      height: 92px;
+      border-radius: 22px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+      margin-bottom: 16px;
+    }
+    #sakina-loader .title {
+      font-size: 30px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      margin-bottom: 6px;
+    }
+    #sakina-loader .sub {
+      font-size: 13px;
+      color: rgba(250, 247, 241, 0.78);
+    }
+  </style>
+
+  <!-- iPhone Safari True-North Compass Bridge (webkitCompassHeading) -->
+  <script>
+    window.SakinaCompass = (function () {
+      let handler = null;
+      return {
+        needsPermission: function () {
+          return (
+            typeof DeviceOrientationEvent !== 'undefined' &&
+            typeof DeviceOrientationEvent.requestPermission === 'function'
+          );
+        },
+        requestPermission: async function () {
+          if (
+            typeof DeviceOrientationEvent !== 'undefined' &&
+            typeof DeviceOrientationEvent.requestPermission === 'function'
+          ) {
+            try {
+              const res = await DeviceOrientationEvent.requestPermission();
+              return res === 'granted';
+            } catch (_) {
+              return false;
+            }
+          }
+          return true;
+        },
+        start: function (onReading) {
+          this.stop();
+          handler = function (ev) {
+            let heading = null;
+            let acc = 2;
+            if (typeof ev.webkitCompassHeading === 'number' && !isNaN(ev.webkitCompassHeading)) {
+              heading = ev.webkitCompassHeading;
+              const rawAcc = ev.webkitCompassAccuracy;
+              if (typeof rawAcc === 'number') {
+                acc = rawAcc >= 0 && rawAcc <= 15 ? 3 : rawAcc <= 35 ? 2 : 1;
+              } else {
+                acc = 3;
+              }
+            } else if (ev.absolute === true && typeof ev.alpha === 'number') {
+              heading = (360 - ev.alpha) % 360;
+              acc = 2;
+            } else if (typeof ev.alpha === 'number') {
+              heading = (360 - ev.alpha) % 360;
+              acc = 1;
+            }
+            if (heading !== null && !isNaN(heading)) {
+              onReading((heading + 360) % 360, acc);
+            }
+          };
+          window.addEventListener('deviceorientationabsolute', handler, true);
+          window.addEventListener('deviceorientation', handler, true);
+        },
+        stop: function () {
+          if (handler) {
+            window.removeEventListener('deviceorientationabsolute', handler, true);
+            window.removeEventListener('deviceorientation', handler, true);
+            handler = null;
+          }
+        }
+      };
+    })();
+  </script>
+</head>
+<body>
+  <div id="sakina-loader">
+    <img src="icons/apple-touch-icon.png" alt="سكينة" />
+    <div class="title">سَكِينَة</div>
+    <div class="sub">أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ</div>
+  </div>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      const el = document.getElementById('sakina-loader');
+      if (el) {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 480);
+      }
+    });
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>
