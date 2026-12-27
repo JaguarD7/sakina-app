@@ -908,6 +908,34 @@ class SettingsScreen extends StatelessWidget {
                     color: mutedColor,
                   ),
                 ),
+                const SizedBox(height: 10),
+                Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Text.rich(
+                    TextSpan(
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 12,
+                        letterSpacing: 0.6,
+                        color: mutedColor,
+                      ),
+                      children: [
+                        const TextSpan(text: 'Developed by '),
+                        TextSpan(
+                          text: 'A j',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.0,
+                            color: isDark
+                                ? AppColors.goldLight
+                                : AppColors.sandWarmGold,
+                          ),
+                        ),
+                      ],
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
               ],
             ),
           ),
