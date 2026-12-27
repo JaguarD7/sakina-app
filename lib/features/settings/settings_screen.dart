@@ -8,12 +8,15 @@ import '../../core/utils/arabic_utils.dart';
 import '../../core/widgets/arabesque_painter.dart';
 import '../../data/models/prayer_models.dart';
 import '../../data/models/quran_models.dart';
+import '../../providers/adhan_audio_provider.dart';
 import '../../providers/athkar_provider.dart';
 import '../../providers/prayer_provider.dart';
 import '../../providers/quran_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/update_provider.dart';
 import '../../services/notification_service.dart';
+import '../prayer/muezzin_picker_screen.dart';
+import '../quran/qari_picker_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -329,58 +332,222 @@ class SettingsScreen extends StatelessWidget {
 
           const SizedBox(height: 18),
 
-          // Qari Voice Selector (16 Reciters)
+          // Organized Voices: Muezzin & Quran Reciter
           _SettingsHeader(
             isAr
-                ? 'القارئ وتلاوة القرآن (${ArabicUtils.formatInt(QariVoice.available.length)} قارئاً)'
-                : 'Quran Reciter (${QariVoice.available.length} Qaris)',
+                ? 'المؤذّن وقارئ القرآن (قوائم مرتّبة)'
+                : 'Muezzin & Quran Reciter (Organized)',
           ),
           const SizedBox(height: 8),
-          SakinaCard(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Column(
-              children: QariVoice.available.map((qari) {
-                final selected = settings.qari.id == qari.id;
-                return ListTile(
-                  dense: true,
-                  leading: Icon(
-                    selected
-                        ? Icons.radio_button_checked_rounded
-                        : Icons.radio_button_off_rounded,
-                    color: selected ? AppColors.goldLight : mutedColor,
-                  ),
-                  title: Text(
-                    isAr ? qari.nameAr : qari.nameEn,
-                    style: TextStyle(
-                      fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
-                      color: textColor,
+          Consumer<AdhanAudioProvider>(
+            builder: (context, adhan, _) {
+              final activeMuezzin = settings.muezzin;
+              final activeFajr = settings.fajrMuezzin;
+              final activeQari = settings.qari;
+              final isMuezzinPlaying = adhan.isMuezzinActive(activeMuezzin.id);
+              final isQariPreviewing =
+                  quran.isSurahPlaying(1) && settings.qari.id == activeQari.id;
+
+              return Column(
+                children: [
+                  SakinaCard(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    borderRadius: 18,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const MuezzinPickerScreen(),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: AppColors.softGoldTint,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Icon(
+                            Icons.mosque_rounded,
+                            color: titleColor,
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isAr
+                                    ? 'المؤذّن وصوت الأذان (${ArabicUtils.formatInt(MuezzinVoice.available.length)})'
+                                    : 'Muezzin & Adhan (${MuezzinVoice.available.length})',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.sandWarmGold,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                activeMuezzin.label(isArabic: isAr),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: textColor,
+                                ),
+                              ),
+                              Text(
+                                settings.useDedicatedFajrAdhan
+                                    ? (isAr
+                                        ? 'الفجر: ${activeFajr.nameAr}'
+                                        : 'Fajr: ${activeFajr.nameEn}')
+                                    : activeMuezzin.location(isArabic: isAr),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: mutedColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton.filledTonal(
+                          style: IconButton.styleFrom(
+                            backgroundColor: isMuezzinPlaying
+                                ? AppColors.mutedChampagneGold
+                                : AppColors.softGoldTint,
+                          ),
+                          tooltip: isMuezzinPlaying
+                              ? (isAr ? 'إيقاف' : 'Stop')
+                              : (isAr ? 'استماع للأذان' : 'Preview Adhan'),
+                          onPressed: () {
+                            HapticFeedback.lightImpact();
+                            adhan.togglePreview(activeMuezzin);
+                          },
+                          icon: Icon(
+                            isMuezzinPlaying
+                                ? Icons.stop_rounded
+                                : Icons.play_arrow_rounded,
+                            color: isMuezzinPlaying
+                                ? AppColors.deepForestOliveDark
+                                : titleColor,
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(Icons.chevron_right_rounded, color: mutedColor),
+                      ],
                     ),
                   ),
-                  trailing: IconButton(
-                    tooltip: isAr ? 'تجربة الصوت' : 'Preview',
-                    onPressed: () {
-                      final fatiha = quran.surahByNumber(1);
-                      if (fatiha != null) {
-                        settings.setQari(qari.id);
-                        quran.playSurah(fatiha, autoAdvanceNextSurah: false);
-                      }
-                    },
-                    icon: Icon(
-                      quran.isSurahPlaying(1) && settings.qari.id == qari.id
-                          ? Icons.pause_circle_filled_rounded
-                          : Icons.play_circle_outline_rounded,
-                      color: quran.isSurahPlaying(1) &&
-                              settings.qari.id == qari.id
-                          ? AppColors.goldLight
-                          : (isDark
-                              ? AppColors.sageLight
-                              : AppColors.calmSageGreen),
+                  const SizedBox(height: 10),
+                  SakinaCard(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    borderRadius: 18,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const QariPickerScreen(),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: AppColors.softGoldTint,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Icon(
+                            Icons.record_voice_over_rounded,
+                            color: titleColor,
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isAr
+                                    ? 'قارئ القرآن الكريم (${ArabicUtils.formatInt(QariVoice.available.length)})'
+                                    : 'Quran Reciter (${QariVoice.available.length})',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.sandWarmGold,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                isAr ? activeQari.nameAr : activeQari.nameEn,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: textColor,
+                                ),
+                              ),
+                              Text(
+                                activeQari.category.label(isArabic: isAr),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: mutedColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton.filledTonal(
+                          style: IconButton.styleFrom(
+                            backgroundColor: isQariPreviewing
+                                ? AppColors.mutedChampagneGold
+                                : AppColors.softGoldTint,
+                          ),
+                          tooltip: isQariPreviewing
+                              ? (isAr ? 'إيقاف مؤقت' : 'Pause')
+                              : (isAr ? 'تجربة الصوت' : 'Preview'),
+                          onPressed: () {
+                            HapticFeedback.lightImpact();
+                            final fatiha = quran.surahByNumber(1);
+                            if (fatiha != null) {
+                              quran.playSurah(
+                                fatiha,
+                                autoAdvanceNextSurah: false,
+                              );
+                            }
+                          },
+                          icon: Icon(
+                            isQariPreviewing
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded,
+                            color: isQariPreviewing
+                                ? AppColors.deepForestOliveDark
+                                : titleColor,
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(Icons.chevron_right_rounded, color: mutedColor),
+                      ],
                     ),
                   ),
-                  onTap: () => settings.setQari(qari.id),
-                );
-              }).toList(),
-            ),
+                ],
+              );
+            },
           ),
 
           const SizedBox(height: 18),
@@ -580,16 +747,18 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   trailing: Icon(Icons.chevron_right_rounded, color: mutedColor),
                   onTap: () async {
-                    await context
-                        .read<NotificationService>()
-                        .showTestAlert(isArabic: isAr);
+                    final activeMuezzin = settings.muezzin;
+                    await context.read<NotificationService>().showTestAlert(
+                          isArabic: isAr,
+                          muezzin: activeMuezzin,
+                        );
                     if (!context.mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text(
                           isAr
-                              ? 'تم إرسال إشعار تجريبي'
-                              : 'Test notification dispatched',
+                              ? 'تم إرسال إشعار تجريبي بصوت ${activeMuezzin.nameAr}'
+                              : 'Test Adhan alert sent (${activeMuezzin.nameEn})',
                         ),
                       ),
                     );

@@ -47,6 +47,318 @@ extension PrayerAlertModeX on PrayerAlertMode {
   }
 }
 
+enum MuezzinCategory { haramain, gulf, egyptAndAqsa, fajr }
+
+extension MuezzinCategoryX on MuezzinCategory {
+  String label({required bool isArabic}) {
+    switch (this) {
+      case MuezzinCategory.haramain:
+        return isArabic ? 'أذان الحرمين الشريفين' : 'Haramain (Makkah & Madinah)';
+      case MuezzinCategory.gulf:
+        return isArabic ? 'مؤذّنو الخليج والجزيرة' : 'Gulf & Saudi Muezzins';
+      case MuezzinCategory.egyptAndAqsa:
+        return isArabic
+            ? 'المدرسة المصرية والأقصى'
+            : 'Egypt & Al-Aqsa Heritage';
+      case MuezzinCategory.fajr:
+        return isArabic
+            ? 'أذان الفجر (الصلاة خير من النوم)'
+            : 'Fajr Adhan (Special)';
+    }
+  }
+
+  String shortLabel({required bool isArabic}) {
+    switch (this) {
+      case MuezzinCategory.haramain:
+        return isArabic ? 'الحرمين' : 'Haramain';
+      case MuezzinCategory.gulf:
+        return isArabic ? 'الخليج والجزيرة' : 'Gulf & KSA';
+      case MuezzinCategory.egyptAndAqsa:
+        return isArabic ? 'مصر والأقصى' : 'Egypt & Aqsa';
+      case MuezzinCategory.fajr:
+        return isArabic ? 'أذان الفجر' : 'Fajr';
+    }
+  }
+
+  String subtitle({required bool isArabic}) {
+    switch (this) {
+      case MuezzinCategory.haramain:
+        return isArabic
+            ? 'المسجد الحرام والمسجد النبوي الشريف'
+            : 'Masjid al-Haram & Al-Masjid an-Nabawi';
+      case MuezzinCategory.gulf:
+        return isArabic
+            ? 'أصوات عذبة من السعودية والكويت'
+            : 'Beloved voices from Saudi Arabia & Kuwait';
+      case MuezzinCategory.egyptAndAqsa:
+        return isArabic
+            ? 'تراث مصر الخالد والمسجد الأقصى المبارك'
+            : 'Classic Egyptian masters & Jerusalem';
+      case MuezzinCategory.fajr:
+        return isArabic
+            ? 'تسجيلات خاصة تتضمن التثويب في صلاة الفجر'
+            : 'Dedicated Fajr recordings with As-Salatu Khayrun Minan-Nawm';
+    }
+  }
+}
+
+class MuezzinVoice {
+  final String id;
+  final String nameAr;
+  final String nameEn;
+  final String locationAr;
+  final String locationEn;
+  final MuezzinCategory category;
+  final String audioUrl;
+  final bool isFajrSpecial;
+
+  const MuezzinVoice({
+    required this.id,
+    required this.nameAr,
+    required this.nameEn,
+    required this.locationAr,
+    required this.locationEn,
+    required this.category,
+    required this.audioUrl,
+    this.isFajrSpecial = false,
+  });
+
+  String get androidRawResource => 'adhan_$id';
+  String get iosSoundFile => 'adhan_$id.caf';
+
+  String label({required bool isArabic}) => isArabic ? nameAr : nameEn;
+  String location({required bool isArabic}) => isArabic ? locationAr : locationEn;
+
+  static const String takbeerRawResource = 'adhan_takbeer';
+  static const String takbeerIosSoundFile = 'adhan_takbeer.caf';
+  static const String defaultMainId = 'makkah_ali_mulla';
+  static const String defaultFajrId = 'fajr_makkah';
+
+  static const String _baseUrl =
+      'https://raw.githubusercontent.com/Kiwifu/adhan-mp3/main/';
+
+  /// 20 verified authentic Muezzin voices organized across 4 categories.
+  static const List<MuezzinVoice> available = [
+    // --- Haramain (Makkah & Madinah) ---
+    MuezzinVoice(
+      id: 'makkah_ali_mulla',
+      nameAr: 'الشيخ علي بن أحمد ملا',
+      nameEn: 'Sheikh Ali Ahmad Mulla',
+      locationAr: 'المسجد الحرام — مكة المكرمة',
+      locationEn: 'Masjid al-Haram, Makkah',
+      category: MuezzinCategory.haramain,
+      audioUrl: '${_baseUrl}Ali_Ibn_Ahmad_Mala_HQ.mp3',
+    ),
+    MuezzinVoice(
+      id: 'madinah_haram',
+      nameAr: 'أذان المسجد النبوي الشريف',
+      nameEn: 'Al-Masjid an-Nabawi Adhan',
+      locationAr: 'المسجد النبوي — المدينة المنورة',
+      locationEn: 'Al-Masjid an-Nabawi, Madinah',
+      category: MuezzinCategory.haramain,
+      audioUrl:
+          '${_baseUrl}Adhan_Al_Haram_Al_Madani_-_Al_Madinah_1_%28%D8%A3%D8%B0%D8%A7%D9%86_%D8%A7%D9%84%D8%AD%D8%B1%D9%85_%D8%A7%D9%84%D9%85%D8%AF%D9%86%D9%8A_-_%D8%A7%D9%84%D9%85%D8%AF%D9%8A%D9%86%D8%A9_%D8%A7%D9%84%D9%85%D9%86%D9%88%D8%B1%D8%A9%29.mp3',
+    ),
+    MuezzinVoice(
+      id: 'madinah_suraihi',
+      nameAr: 'الشيخ عبدالمجيد السريحي',
+      nameEn: 'Sheikh Abdulmajid Al-Suraihi',
+      locationAr: 'المسجد النبوي — المدينة المنورة',
+      locationEn: 'Al-Masjid an-Nabawi, Madinah',
+      category: MuezzinCategory.haramain,
+      audioUrl:
+          '${_baseUrl}Abdul_Majid_Al_Surehi_1_%28%D8%B9%D8%A8%D8%AF%D8%A7%D9%84%D9%85%D8%AC%D9%8A%D8%AF_%D8%A7%D9%84%D8%B3%D8%B1%D9%8A%D8%AD%D9%8A%29.mp3',
+    ),
+    MuezzinVoice(
+      id: 'makkah_hadrawi',
+      nameAr: 'الشيخ فاروق عبدالرحمن حضراوي',
+      nameEn: 'Sheikh Farooq Hadrawi',
+      locationAr: 'المسجد الحرام — مكة المكرمة',
+      locationEn: 'Masjid al-Haram, Makkah',
+      category: MuezzinCategory.haramain,
+      audioUrl:
+          '${_baseUrl}Faruq_Abdul_Rahman_Hadrawe_-_Al_Haram_Al_Maki_%28%D9%81%D8%A7%D8%B1%D9%88%D9%82_%D8%B9%D8%A8%D8%AF%D8%A7%D9%84%D8%B1%D8%AD%D9%85%D9%86_%D8%AD%D8%B6%D8%B1%D8%A7%D9%88%D9%8A_-_%D8%A7%D9%84%D8%AD%D8%B1%D9%85_%D8%A7%D9%84%D9%85%D9%83%D9%8A%29.mp3',
+    ),
+    MuezzinVoice(
+      id: 'makkah_raml',
+      nameAr: 'الشيخ محمد خليل رمل',
+      nameEn: 'Sheikh Muhammad Khalil Raml',
+      locationAr: 'المسجد الحرام — مكة المكرمة',
+      locationEn: 'Masjid al-Haram, Makkah',
+      category: MuezzinCategory.haramain,
+      audioUrl:
+          '${_baseUrl}Muhammad_Khaleel_Raml_-_Al_Haram_Al_Maki_%28%D9%85%D8%AD%D9%85%D8%AF_%D8%AE%D9%84%D9%8A%D9%84_%D8%B1%D9%85%D9%84_-_%D8%A7%D9%84%D8%AD%D8%B1%D9%85_%D8%A7%D9%84%D9%85%D9%83%D9%8A%29.mp3',
+    ),
+
+    // --- Gulf & Saudi Muezzins ---
+    MuezzinVoice(
+      id: 'mishary_alafasy',
+      nameAr: 'مشاري راشد العفاسي',
+      nameEn: 'Mishary Rashid Alafasy',
+      locationAr: 'الكويت',
+      locationEn: 'Kuwait',
+      category: MuezzinCategory.gulf,
+      audioUrl:
+          '${_baseUrl}Mishary_Al_Afasy_-_HQ_%28%D9%85%D8%B4%D8%A7%D8%B1%D9%8A_%D8%A7%D9%84%D8%B9%D9%81%D8%A7%D8%B3%D9%8A%29.mp3',
+    ),
+    MuezzinVoice(
+      id: 'nasser_qatami',
+      nameAr: 'ناصر القطامي',
+      nameEn: 'Nasser Al-Qatami',
+      locationAr: 'الرياض — السعودية',
+      locationEn: 'Riyadh, Saudi Arabia',
+      category: MuezzinCategory.gulf,
+      audioUrl:
+          '${_baseUrl}Nasser_Al_Qatami_-_HQ_%28%D9%86%D8%A7%D8%B5%D8%B1_%D8%A7%D9%84%D9%82%D8%B7%D8%A7%D9%85%D9%8A%29.mp3',
+    ),
+    MuezzinVoice(
+      id: 'yasser_dosari',
+      nameAr: 'ياسر الدوسري',
+      nameEn: 'Yasser Al-Dosari',
+      locationAr: 'المملكة العربية السعودية',
+      locationEn: 'Saudi Arabia',
+      category: MuezzinCategory.gulf,
+      audioUrl:
+          '${_baseUrl}Yasser_Al-Dosari_-_Saudi_Arabia_%28%D9%8A%D8%A7%D8%B3%D8%B1_%D8%A7%D9%84%D8%AF%D9%88%D8%B3%D8%B1%D9%8A_-_%D8%A7%D9%84%D9%85%D9%85%D9%84%D9%83%D8%A9_%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A%D8%A9_%D8%A7%D9%84%D8%B3%D8%B9%D9%88%D8%AF%D9%8A%D8%A9%29.mp3',
+    ),
+    MuezzinVoice(
+      id: 'mansur_zahrani',
+      nameAr: 'منصور الزهراني',
+      nameEn: 'Mansur Al-Zahrani',
+      locationAr: 'المملكة العربية السعودية',
+      locationEn: 'Saudi Arabia',
+      category: MuezzinCategory.gulf,
+      audioUrl:
+          '${_baseUrl}Mansur_Al_Zahrane_-_HQ_%28%D9%85%D9%86%D8%B5%D9%88%D8%B1_%D8%A7%D9%84%D8%B2%D9%87%D8%B1%D8%A7%D9%86%D9%8A%29.mp3',
+    ),
+    MuezzinVoice(
+      id: 'hamad_daghriri',
+      nameAr: 'حمد الدغريري',
+      nameEn: 'Hamad Al-Daghriri',
+      locationAr: 'المملكة العربية السعودية',
+      locationEn: 'Saudi Arabia',
+      category: MuezzinCategory.gulf,
+      audioUrl:
+          '${_baseUrl}Hamad_Al_Daghriri_-_HQ_%28%D8%AD%D9%85%D8%AF_%D8%A7%D9%84%D8%AF%D8%BA%D8%B1%D9%8A%D8%B1%D9%8A%29.mp3',
+    ),
+    MuezzinVoice(
+      id: 'masjid_rajhi',
+      nameAr: 'أذان جامع الراجحي',
+      nameEn: 'Al-Rajhi Grand Mosque',
+      locationAr: 'الرياض — السعودية',
+      locationEn: 'Riyadh, Saudi Arabia',
+      category: MuezzinCategory.gulf,
+      audioUrl:
+          '${_baseUrl}Adhan_Masjid_Al_Rajehe_Saudi_Arabia_1_%28%D8%A3%D8%B0%D8%A7%D9%86_%D9%85%D8%B3%D8%AC%D8%AF_%D8%A7%D9%84%D8%B1%D8%A7%D8%AC%D8%AD%D9%8A_%D8%A7%D9%84%D8%B3%D8%B9%D9%88%D8%AF%D9%8A%D8%A9%29.mp3',
+    ),
+
+    // --- Egypt & Al-Aqsa Heritage ---
+    MuezzinVoice(
+      id: 'abdulbasit',
+      nameAr: 'عبدالباسط عبدالصمد',
+      nameEn: 'Abdul Basit Abdus Samad',
+      locationAr: 'مصر',
+      locationEn: 'Egypt',
+      category: MuezzinCategory.egyptAndAqsa,
+      audioUrl:
+          '${_baseUrl}Abdulbasit_Abdusamad_1_-_Egypt_%28%D8%B9%D8%A8%D8%AF_%D8%A7%D9%84%D8%A8%D8%A7%D8%B3%D8%B7_%D8%B9%D8%A8%D8%AF_%D8%A7%D9%84%D8%B5%D9%85%D8%AF_-_%D9%85%D8%B5%D8%B1%29.mp3',
+    ),
+    MuezzinVoice(
+      id: 'husary',
+      nameAr: 'محمود خليل الحصري',
+      nameEn: 'Mahmoud Khalil Al-Husary',
+      locationAr: 'القاهرة — مصر',
+      locationEn: 'Cairo, Egypt',
+      category: MuezzinCategory.egyptAndAqsa,
+      audioUrl:
+          '${_baseUrl}Mahmoud_Khalil_Al_Hussary_-_Cairo_%28%D9%85%D8%AD%D9%85%D9%88%D8%AF_%D8%AE%D9%84%D9%8A%D9%84_%D8%A7%D9%84%D8%AD%D8%B5%D8%B1%D9%8A_-_%D8%A7%D9%84%D9%82%D8%A7%D9%87%D8%B1%D8%A9%29.mp3',
+    ),
+    MuezzinVoice(
+      id: 'minshawi',
+      nameAr: 'محمد صديق المنشاوي',
+      nameEn: 'Muhammad Siddiq Al-Minshawi',
+      locationAr: 'مصر',
+      locationEn: 'Egypt',
+      category: MuezzinCategory.egyptAndAqsa,
+      audioUrl:
+          '${_baseUrl}Mohamed_Siddiq_El-Minshawi_-_Egypt_1_%28%D9%85%D8%AD%D9%85%D8%AF_%D8%B5%D8%AF%D9%8A%D9%82_%D8%A7%D9%84%D9%85%D9%86%D8%B4%D8%A7%D9%88%D9%8A_-_%D9%85%D8%B5%D8%B1%29.mp3',
+    ),
+    MuezzinVoice(
+      id: 'muhammad_refaat',
+      nameAr: 'الشيخ محمد رفعت',
+      nameEn: 'Sheikh Muhammad Rifaat',
+      locationAr: 'القاهرة — مصر',
+      locationEn: 'Cairo, Egypt',
+      category: MuezzinCategory.egyptAndAqsa,
+      audioUrl:
+          '${_baseUrl}Muhammad_Refaat_-_Cairo_%28%D9%85%D8%AD%D9%85%D8%AF_%D8%B1%D9%81%D8%B9%D8%AA_-_%D8%A7%D9%84%D9%82%D8%A7%D9%87%D8%B1%D8%A9%29.mp3',
+    ),
+    MuezzinVoice(
+      id: 'naqshbandi',
+      nameAr: 'الشيخ سيد النقشبندي',
+      nameEn: 'Sheikh Sayed Al-Naqshbandi',
+      locationAr: 'مصر',
+      locationEn: 'Egypt',
+      category: MuezzinCategory.egyptAndAqsa,
+      audioUrl:
+          '${_baseUrl}Sheikh_Al_Naqshbandi_%28%D8%A7%D9%84%D8%B4%D9%8A%D8%AE_%D8%A7%D9%84%D9%86%D9%82%D8%B4%D8%A8%D9%86%D8%AF%D9%89%29.mp3',
+    ),
+    MuezzinVoice(
+      id: 'al_aqsa',
+      nameAr: 'أذان المسجد الأقصى المبارك',
+      nameEn: 'Al-Aqsa Mosque Adhan',
+      locationAr: 'القدس الشريف — فلسطين',
+      locationEn: 'Jerusalem, Palestine',
+      category: MuezzinCategory.egyptAndAqsa,
+      audioUrl:
+          '${_baseUrl}Adhan_Al_Aqsa_-_Jerusalem_%28%D8%A3%D8%B0%D8%A7%D9%86_%D8%A7%D9%84%D9%85%D8%B3%D8%AC%D8%AF_%D8%A7%D9%84%D8%A3%D9%82%D8%B5%D9%89_-_%D8%A7%D9%84%D9%82%D8%AF%D8%B3%29.mp3',
+    ),
+
+    // --- Fajr Adhan (Special) ---
+    MuezzinVoice(
+      id: 'fajr_makkah',
+      nameAr: 'أذان الفجر — المسجد الحرام',
+      nameEn: 'Fajr Adhan — Makkah',
+      locationAr: 'المسجد الحرام — مكة المكرمة',
+      locationEn: 'Masjid al-Haram, Makkah',
+      category: MuezzinCategory.fajr,
+      audioUrl:
+          '${_baseUrl}Adhan_Fajr_Al_Haram_Al_Maki_%28%D8%A3%D8%B0%D8%A7%D9%86_%D8%A7%D9%84%D9%81%D8%AC%D8%B1_%D8%A7%D9%84%D8%AD%D8%B1%D9%85_%D8%A7%D9%84%D9%85%D9%83%D9%8A%29.mp3',
+      isFajrSpecial: true,
+    ),
+    MuezzinVoice(
+      id: 'fajr_madinah',
+      nameAr: 'أذان الفجر — المسجد النبوي',
+      nameEn: 'Fajr Adhan — Madinah',
+      locationAr: 'المسجد النبوي — المدينة المنورة',
+      locationEn: 'Al-Masjid an-Nabawi, Madinah',
+      category: MuezzinCategory.fajr,
+      audioUrl:
+          '${_baseUrl}Adhan_Fajr_Al_Haram_Al_Madani_%28%D8%A3%D8%B0%D8%A7%D9%86_%D8%A7%D9%84%D9%81%D8%AC%D8%B1_%D8%A7%D9%84%D8%AD%D8%B1%D9%85_%D8%A7%D9%84%D9%85%D8%AF%D9%86%D9%8A%29.mp3',
+      isFajrSpecial: true,
+    ),
+    MuezzinVoice(
+      id: 'fajr_alafasy',
+      nameAr: 'أذان الفجر — مشاري العفاسي',
+      nameEn: 'Fajr Adhan — Alafasy',
+      locationAr: 'الكويت',
+      locationEn: 'Kuwait',
+      category: MuezzinCategory.fajr,
+      audioUrl:
+          '${_baseUrl}Mishary_Rashid_Alafasy_3_-_Fajr_Kuwait_%28%D9%85%D8%B4%D8%A7%D8%B1%D9%8A_%D8%B1%D8%A7%D8%B4%D8%AF_%D8%A7%D9%84%D8%B9%D9%81%D8%A7%D8%B3%D9%8A_-_%D9%81%D8%AC%D8%B1_%D8%A7%D9%84%D9%83%D9%88%D9%8A%D8%AA%29.mp3',
+      isFajrSpecial: true,
+    ),
+  ];
+
+  static MuezzinVoice byId(String id) => available.firstWhere(
+        (m) => m.id == id,
+        orElse: () => available.first,
+      );
+
+  static List<MuezzinVoice> byCategory(MuezzinCategory category) =>
+      available.where((m) => m.category == category).toList(growable: false);
+}
+
 class CalculationMethodOption {
   final String id;
   final String nameAr;

@@ -20,6 +20,7 @@ class QuranProvider extends ChangeNotifier {
 
   final AudioPlayer _audioPlayer = AudioPlayer();
   StreamSubscription<PlayerState>? _playerSub;
+  VoidCallback? onWillPlay;
 
   bool _isLoading = true;
   String? _loadError;
@@ -267,6 +268,7 @@ class QuranProvider extends ChangeNotifier {
     }
 
     final session = ++_playSessionId;
+    onWillPlay?.call();
     _advancingSurah = false;
     _autoAdvanceNextSurah = autoAdvanceNextSurah;
     _playbackMode = AudioPlaybackMode.surah;
@@ -326,6 +328,7 @@ class QuranProvider extends ChangeNotifier {
     }
 
     final session = ++_playSessionId;
+    onWillPlay?.call();
     _advancingSurah = false;
     _autoAdvanceNextSurah = false;
     _playbackMode = AudioPlaybackMode.singleAyah;

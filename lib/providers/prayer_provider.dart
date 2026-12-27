@@ -20,6 +20,7 @@ class PrayerProvider extends ChangeNotifier {
   final NotificationService _notificationService;
   final WidgetSyncService _widgetSyncService;
   final SettingsProvider _settings;
+  void Function(PrayerName prayer, MuezzinVoice muezzin)? onPrayerTimeReached;
 
   double _latitude = CityOption.defaultCity.latitude;
   double _longitude = CityOption.defaultCity.longitude;
@@ -32,6 +33,7 @@ class PrayerProvider extends ChangeNotifier {
   DateTime _now = DateTime.now();
   Timer? _ticker;
   int _lastSyncedMinute = -1;
+  String? _triggeredPrayerKey;
 
   PrayerProvider({
     required this._storage,
@@ -40,8 +42,10 @@ class PrayerProvider extends ChangeNotifier {
     required this._notificationService,
     required this._widgetSyncService,
     required this._settings,
+    this.onPrayerTimeReached,
   }) {
     _loadSavedLocation();
+    unawaited(_notificationService.requestPermissions());
     _initSchedule();
     _startTicker();
   }
@@ -130,6 +134,7 @@ class PrayerProvider extends ChangeNotifier {
       _now = current;
 
       if (dayChanged) {
+        _triggeredPrayerKey = null;
         _schedule = _computeOffline();
         _syncWidgetAndAlerts(rescheduleAlerts: true);
         unawaited(_refreshFromApi());
@@ -137,8 +142,31 @@ class PrayerProvider extends ChangeNotifier {
         _lastSyncedMinute = current.minute;
         unawaited(syncWidgetNow());
       }
+
+      _checkPrayerArrival(current);
       notifyListeners();
     });
+  }
+
+  void _checkPrayerArrival(DateTime current) {
+    for (final entry in _schedule.entries) {
+      if (!entry.name.isObligatory) continue;
+      final diffSec = current.difference(entry.time).inSeconds;
+      if (diffSec >= 0 && diffSec <= 20) {
+        final key =
+            '${current.year}-${current.month}-${current.day}_${entry.name.name}';
+        if (_triggeredPrayerKey == key) return;
+        _triggeredPrayerKey = key;
+        final mode = _settings.alertModeFor(entry.name);
+        if (mode == PrayerAlertMode.adhan) {
+          onPrayerTimeReached?.call(
+            entry.name,
+            _settings.effectiveMuezzinFor(entry.name),
+          );
+        }
+        return;
+      }
+    }
   }
 
   Future<void> _refreshFromApi() async {
@@ -221,6 +249,7 @@ class PrayerProvider extends ChangeNotifier {
       await _notificationService.schedulePrayerAlerts(
         schedule: _schedule,
         modes: _settings.alertModes,
+        muezzinForPrayer: _settings.effectiveMuezzinFor,
         isArabic: _settings.isArabic,
       );
     }

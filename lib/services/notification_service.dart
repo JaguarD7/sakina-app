@@ -5,14 +5,18 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../data/models/prayer_models.dart';
 
-/// Manages local prayer alerts & notification channels via `flutter_local_notifications`.
+/// Manages local prayer alerts & per-Muezzin custom Adhan sound channels
+/// across Android (`res/raw/adhan_<id>.mp3`) and iOS (`adhan_<id>.caf`).
 class NotificationService {
-  static const String channelAdhan = 'sakina_adhan';
-  static const String channelTakbeer = 'sakina_takbeer';
+  static const String channelTakbeer = 'sakina_takbeer_v2';
   static const String channelAlert = 'sakina_alert';
+
+  static String adhanChannelId(MuezzinVoice muezzin) =>
+      'sakina_adhan_${muezzin.id}';
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
+  final Set<String> _createdChannels = <String>{};
   bool _initialized = false;
 
   Future<void> init() async {
@@ -20,8 +24,16 @@ class NotificationService {
     try {
       tz_data.initializeTimeZones();
       const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
+      const darwinInit = DarwinInitializationSettings(
+        requestAlertPermission: true,
+        requestBadgePermission: true,
+        requestSoundPermission: true,
+      );
       await _plugin.initialize(
-        settings: const InitializationSettings(android: androidInit),
+        settings: const InitializationSettings(
+          android: androidInit,
+          iOS: darwinInit,
+        ),
       );
 
       final android = _plugin.resolvePlatformSpecificImplementation<
@@ -29,24 +41,20 @@ class NotificationService {
       if (android != null) {
         await android.createNotificationChannel(
           const AndroidNotificationChannel(
-            channelAdhan,
-            'تنبيهات الأذان',
-            description: 'إشعارات دخول وقت الصلاة بصوت الأذان',
+            channelTakbeer,
+            'تكبير الصلاة',
+            description: 'تنبيهات دخول وقت الصلاة بالتكبير',
             importance: Importance.max,
             playSound: true,
             enableVibration: true,
+            sound: RawResourceAndroidNotificationSound(
+              MuezzinVoice.takbeerRawResource,
+            ),
+            audioAttributesUsage: AudioAttributesUsage.alarm,
           ),
         );
-        await android.createNotificationChannel(
-          const AndroidNotificationChannel(
-            channelTakbeer,
-            'تكبير الصلاة',
-            description: 'تنبيهات مختصرة لدخول وقت الصلاة',
-            importance: Importance.high,
-            playSound: true,
-            enableVibration: true,
-          ),
-        );
+        _createdChannels.add(channelTakbeer);
+
         await android.createNotificationChannel(
           const AndroidNotificationChannel(
             channelAlert,
@@ -55,11 +63,37 @@ class NotificationService {
             importance: Importance.defaultImportance,
           ),
         );
+        _createdChannels.add(channelAlert);
+
+        await _ensureAdhanChannel(
+          MuezzinVoice.byId(MuezzinVoice.defaultMainId),
+        );
       }
       _initialized = true;
     } catch (_) {
       // Safe no-op in unit/widget tests or unsupported hosts.
     }
+  }
+
+  Future<void> _ensureAdhanChannel(MuezzinVoice muezzin) async {
+    final channelId = adhanChannelId(muezzin);
+    if (_createdChannels.contains(channelId)) return;
+    final android = _plugin.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    if (android == null) return;
+    await android.createNotificationChannel(
+      AndroidNotificationChannel(
+        channelId,
+        'أذان • ${muezzin.nameAr}',
+        description: 'إشعارات دخول وقت الصلاة بصوت ${muezzin.nameAr}',
+        importance: Importance.max,
+        playSound: true,
+        enableVibration: true,
+        sound: RawResourceAndroidNotificationSound(muezzin.androidRawResource),
+        audioAttributesUsage: AudioAttributesUsage.alarm,
+      ),
+    );
+    _createdChannels.add(channelId);
   }
 
   Future<void> requestPermissions() async {
@@ -69,12 +103,92 @@ class NotificationService {
           AndroidFlutterLocalNotificationsPlugin>();
       await android?.requestNotificationsPermission();
       await android?.requestExactAlarmsPermission();
+
+      final ios = _plugin.resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin>();
+      await ios?.requestPermissions(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
     } catch (_) {}
+  }
+
+  NotificationDetails _detailsForMode({
+    required PrayerAlertMode mode,
+    required MuezzinVoice muezzin,
+    required String body,
+  }) {
+    switch (mode) {
+      case PrayerAlertMode.adhan:
+        return NotificationDetails(
+          android: AndroidNotificationDetails(
+            adhanChannelId(muezzin),
+            'أذان • ${muezzin.nameAr}',
+            channelDescription: body,
+            importance: Importance.max,
+            priority: Priority.max,
+            playSound: true,
+            enableVibration: true,
+            sound: RawResourceAndroidNotificationSound(
+              muezzin.androidRawResource,
+            ),
+            audioAttributesUsage: AudioAttributesUsage.alarm,
+          ),
+          iOS: DarwinNotificationDetails(
+            presentAlert: true,
+            presentBadge: true,
+            presentSound: true,
+            sound: muezzin.iosSoundFile,
+          ),
+        );
+      case PrayerAlertMode.takbeer:
+        return NotificationDetails(
+          android: AndroidNotificationDetails(
+            channelTakbeer,
+            'تكبير الصلاة',
+            channelDescription: body,
+            importance: Importance.max,
+            priority: Priority.max,
+            playSound: true,
+            enableVibration: true,
+            sound: const RawResourceAndroidNotificationSound(
+              MuezzinVoice.takbeerRawResource,
+            ),
+            audioAttributesUsage: AudioAttributesUsage.alarm,
+          ),
+          iOS: const DarwinNotificationDetails(
+            presentAlert: true,
+            presentBadge: true,
+            presentSound: true,
+            sound: MuezzinVoice.takbeerIosSoundFile,
+          ),
+        );
+      case PrayerAlertMode.notification:
+      case PrayerAlertMode.silent:
+        return NotificationDetails(
+          android: AndroidNotificationDetails(
+            channelAlert,
+            'إشعارات الصلاة',
+            channelDescription: body,
+            importance: Importance.high,
+            priority: Priority.high,
+            playSound: true,
+            enableVibration: true,
+          ),
+          iOS: const DarwinNotificationDetails(
+            presentAlert: true,
+            presentBadge: true,
+            presentSound: true,
+          ),
+        );
+    }
   }
 
   Future<void> schedulePrayerAlerts({
     required DayPrayerSchedule schedule,
     required Map<PrayerName, PrayerAlertMode> modes,
+    required MuezzinVoice Function(PrayerName) muezzinForPrayer,
     required bool isArabic,
   }) async {
     if (!_initialized || kIsWeb) return;
@@ -93,34 +207,26 @@ class NotificationService {
         }
         final tzTime = tz.TZDateTime.from(scheduled, tz.local);
 
-        final channelId = switch (mode) {
-          PrayerAlertMode.adhan => channelAdhan,
-          PrayerAlertMode.takbeer => channelTakbeer,
-          PrayerAlertMode.notification => channelAlert,
-          PrayerAlertMode.silent => channelAlert,
-        };
+        final muezzin = muezzinForPrayer(entry.name);
+        if (mode == PrayerAlertMode.adhan) {
+          await _ensureAdhanChannel(muezzin);
+        }
 
         final title = isArabic
             ? 'حان الآن موعد صلاة ${entry.name.label(isArabic: true)}'
             : 'Time for ${entry.name.label(isArabic: false)} Prayer';
-        final body = isArabic
-            ? 'أقم صلاتك تنعم بالسكينة والطمأنينة'
-            : 'Establish your prayer and find peace in remembrance of Allah';
+        final body = mode == PrayerAlertMode.adhan
+            ? (isArabic
+                ? 'بصوت ${muezzin.nameAr} • أقم صلاتك تنعم بالسكينة'
+                : 'Adhan by ${muezzin.nameEn} • Establish your prayer in peace')
+            : (isArabic
+                ? 'أقم صلاتك تنعم بالسكينة والطمأنينة'
+                : 'Establish your prayer and find peace in remembrance of Allah');
 
-        final details = NotificationDetails(
-          android: AndroidNotificationDetails(
-            channelId,
-            mode.label(isArabic: true),
-            channelDescription: body,
-            importance: mode == PrayerAlertMode.adhan
-                ? Importance.max
-                : Importance.high,
-            priority: mode == PrayerAlertMode.adhan
-                ? Priority.max
-                : Priority.high,
-            playSound: true,
-            enableVibration: true,
-          ),
+        final details = _detailsForMode(
+          mode: mode,
+          muezzin: muezzin,
+          body: body,
         );
 
         try {
@@ -149,28 +255,28 @@ class NotificationService {
     } catch (_) {}
   }
 
-  Future<void> showTestAlert({required bool isArabic}) async {
+  Future<void> showTestAlert({
+    required bool isArabic,
+    required MuezzinVoice muezzin,
+  }) async {
     if (!_initialized) {
       await init();
     }
     if (!_initialized || kIsWeb) return;
     try {
       await requestPermissions();
+      await _ensureAdhanChannel(muezzin);
+      final body = isArabic
+          ? 'بصوت ${muezzin.nameAr} • الأذان والتنبيهات تعمل بنجاح'
+          : 'Adhan by ${muezzin.nameEn} • Prayer alerts are working beautifully.';
       await _plugin.show(
         id: 999,
-        title: isArabic ? 'تنبيه تجريبي من سَكِينَة' : 'Sakina Test Alert',
-        body: isArabic
-            ? 'أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ • الإشعارات تعمل بنجاح'
-            : 'Prayer notifications are configured and working beautifully.',
-        notificationDetails: const NotificationDetails(
-          android: AndroidNotificationDetails(
-            channelAdhan,
-            'تنبيهات الأذان',
-            importance: Importance.max,
-            priority: Priority.max,
-            playSound: true,
-            enableVibration: true,
-          ),
+        title: isArabic ? 'تجربة الأذان — سَكِينَة' : 'Sakina Adhan Test',
+        body: body,
+        notificationDetails: _detailsForMode(
+          mode: PrayerAlertMode.adhan,
+          muezzin: muezzin,
+          body: body,
         ),
       );
     } catch (_) {}

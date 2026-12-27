@@ -153,11 +153,57 @@ class QuranBookmark {
       );
 }
 
+enum QariCategory { haramain, gulf, egypt }
+
+extension QariCategoryX on QariCategory {
+  String label({required bool isArabic}) {
+    switch (this) {
+      case QariCategory.haramain:
+        return isArabic ? 'أئمة الحرمين الشريفين' : 'Imams of the Two Holy Mosques';
+      case QariCategory.gulf:
+        return isArabic ? 'قرّاء الخليج والجزيرة' : 'Gulf & Arabian Peninsula';
+      case QariCategory.egypt:
+        return isArabic ? 'المدرسة المصرية العريقة' : 'Classic Egyptian Masters';
+    }
+  }
+
+  String shortLabel({required bool isArabic}) {
+    switch (this) {
+      case QariCategory.haramain:
+        return isArabic ? 'أئمة الحرمين' : 'Haramain';
+      case QariCategory.gulf:
+        return isArabic ? 'الخليج والجزيرة' : 'Gulf & KSA';
+      case QariCategory.egypt:
+        return isArabic ? 'المدرسة المصرية' : 'Egyptian';
+    }
+  }
+
+  String subtitle({required bool isArabic}) {
+    switch (this) {
+      case QariCategory.haramain:
+        return isArabic
+            ? 'أئمة المسجد الحرام والمسجد النبوي'
+            : 'Recitations from Makkah & Madinah';
+      case QariCategory.gulf:
+        return isArabic
+            ? 'تلاوات خاشعة من السعودية والكويت'
+            : 'Soulful voices from Saudi Arabia & Kuwait';
+      case QariCategory.egypt:
+        return isArabic
+            ? 'رواد دولة التلاوة المصرية الأصيلة'
+            : 'Timeless legends of Quranic recitation';
+    }
+  }
+}
+
 class QariVoice {
   final String id;
   final String nameAr;
   final String nameEn;
   final String styleAr;
+  final QariCategory category;
+  final String originAr;
+  final String originEn;
   final String surahAudioBaseUrl;
   final String? islamicNetworkBitrate;
   final String? everyAyahFolder;
@@ -167,10 +213,17 @@ class QariVoice {
     required this.nameAr,
     required this.nameEn,
     this.styleAr = 'مرتّل',
+    required this.category,
+    required this.originAr,
+    required this.originEn,
     required this.surahAudioBaseUrl,
     this.islamicNetworkBitrate,
     this.everyAyahFolder,
   });
+
+  static const String defaultId = 'ar.alafasy';
+
+  String origin({required bool isArabic}) => isArabic ? originAr : originEn;
 
   /// Full continuous Surah MP3 stream (single file per Surah, zero gaps between Ayahs).
   String surahAudioUrlFor(int surahNumber) {
@@ -191,41 +244,17 @@ class QariVoice {
   String audioUrlForGlobalAyah(int globalAyahNumber) =>
       audioUrlFor(1, 1, globalAyahNumber);
 
-  /// 16 verified Arabic reciters with both continuous full-Surah MP3 streams
-  /// (cdn.mp3quran.net) and single-Ayah MP3 URLs (all confirmed HTTP 200).
+  /// 16 verified Arabic reciters organized into 3 clear categories, each with
+  /// continuous full-Surah MP3 streams (cdn.mp3quran.net) and single-Ayah URLs.
   static const List<QariVoice> available = [
-    QariVoice(
-      id: 'ar.alafasy',
-      nameAr: 'مشاري راشد العفاسي',
-      nameEn: 'Mishary Rashid Alafasy',
-      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/mishary-alafasy/r1/',
-      islamicNetworkBitrate: '128',
-    ),
-    QariVoice(
-      id: 'ar.mahermuaiqly',
-      nameAr: 'ماهر المعيقلي',
-      nameEn: 'Maher Al-Muaiqly',
-      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/maher-muaiqly/r1/',
-      islamicNetworkBitrate: '128',
-    ),
-    QariVoice(
-      id: 'ea.yasser',
-      nameAr: 'ياسر الدوسري',
-      nameEn: 'Yasser Ad-Dussary',
-      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/yasser-dosari/r1/',
-      everyAyahFolder: 'Yasser_Ad-Dussary_128kbps',
-    ),
-    QariVoice(
-      id: 'ea.qatami',
-      nameAr: 'ناصر القطامي',
-      nameEn: 'Nasser Al-Qatami',
-      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/nasser-qatami/r1/',
-      everyAyahFolder: 'Nasser_Alqatami_128kbps',
-    ),
+    // --- Imams of the Two Holy Mosques (6) ---
     QariVoice(
       id: 'ar.abdurrahmaansudais',
       nameAr: 'عبدالرحمن السديس',
       nameEn: 'Abdurrahman As-Sudais',
+      category: QariCategory.haramain,
+      originAr: 'المسجد الحرام — مكة المكرمة',
+      originEn: 'Masjid al-Haram, Makkah',
       surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/abdulrahman-sudais/r1/',
       islamicNetworkBitrate: '192',
     ),
@@ -233,34 +262,39 @@ class QariVoice {
       id: 'ar.saoodshuraym',
       nameAr: 'سعود الشريم',
       nameEn: 'Saud Ash-Shuraim',
+      category: QariCategory.haramain,
+      originAr: 'المسجد الحرام — مكة المكرمة',
+      originEn: 'Masjid al-Haram, Makkah',
       surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/saud-shuraim/r1/',
       islamicNetworkBitrate: '64',
     ),
     QariVoice(
-      id: 'ea.ghamdi',
-      nameAr: 'سعد الغامدي',
-      nameEn: 'Saad Al-Ghamdi',
-      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/saad-ghamdi/r1/',
-      everyAyahFolder: 'Ghamadi_40kbps',
-    ),
-    QariVoice(
-      id: 'ar.ahmedajamy',
-      nameAr: 'أحمد بن علي العجمي',
-      nameEn: 'Ahmed Al-Ajamy',
-      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/ahmad-ajmi/r1/',
+      id: 'ar.mahermuaiqly',
+      nameAr: 'ماهر المعيقلي',
+      nameEn: 'Maher Al-Muaiqly',
+      category: QariCategory.haramain,
+      originAr: 'المسجد الحرام — مكة المكرمة',
+      originEn: 'Masjid al-Haram, Makkah',
+      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/maher-muaiqly/r1/',
       islamicNetworkBitrate: '128',
     ),
     QariVoice(
-      id: 'ar.shaatree',
-      nameAr: 'أبو بكر الشاطري',
-      nameEn: 'Abu Bakr Ash-Shatri',
-      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/abubakr-shatri/r1/',
-      islamicNetworkBitrate: '128',
+      id: 'ea.yasser',
+      nameAr: 'ياسر الدوسري',
+      nameEn: 'Yasser Ad-Dussary',
+      category: QariCategory.haramain,
+      originAr: 'المسجد الحرام — مكة المكرمة',
+      originEn: 'Masjid al-Haram, Makkah',
+      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/yasser-dosari/r1/',
+      everyAyahFolder: 'Yasser_Ad-Dussary_128kbps',
     ),
     QariVoice(
       id: 'ar.hudhaify',
       nameAr: 'علي بن عبدالرحمن الحذيفي',
       nameEn: 'Ali Al-Hudhaify',
+      category: QariCategory.haramain,
+      originAr: 'المسجد النبوي — المدينة المنورة',
+      originEn: 'Al-Masjid an-Nabawi, Madinah',
       surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/ali-hudhaifi/r1/',
       islamicNetworkBitrate: '128',
     ),
@@ -268,27 +302,83 @@ class QariVoice {
       id: 'ar.muhammadayyoub',
       nameAr: 'محمد أيوب',
       nameEn: 'Muhammad Ayyoub',
+      category: QariCategory.haramain,
+      originAr: 'المسجد النبوي — المدينة المنورة',
+      originEn: 'Al-Masjid an-Nabawi, Madinah',
       surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/muhammad-ayyub/r1/',
+      islamicNetworkBitrate: '128',
+    ),
+
+    // --- Gulf & Arabian Peninsula (6) ---
+    QariVoice(
+      id: 'ar.alafasy',
+      nameAr: 'مشاري راشد العفاسي',
+      nameEn: 'Mishary Rashid Alafasy',
+      category: QariCategory.gulf,
+      originAr: 'الكويت',
+      originEn: 'Kuwait',
+      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/mishary-alafasy/r1/',
+      islamicNetworkBitrate: '128',
+    ),
+    QariVoice(
+      id: 'ea.qatami',
+      nameAr: 'ناصر القطامي',
+      nameEn: 'Nasser Al-Qatami',
+      category: QariCategory.gulf,
+      originAr: 'الرياض — السعودية',
+      originEn: 'Riyadh, Saudi Arabia',
+      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/nasser-qatami/r1/',
+      everyAyahFolder: 'Nasser_Alqatami_128kbps',
+    ),
+    QariVoice(
+      id: 'ea.ghamdi',
+      nameAr: 'سعد الغامدي',
+      nameEn: 'Saad Al-Ghamdi',
+      category: QariCategory.gulf,
+      originAr: 'الدمام — السعودية',
+      originEn: 'Dammam, Saudi Arabia',
+      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/saad-ghamdi/r1/',
+      everyAyahFolder: 'Ghamadi_40kbps',
+    ),
+    QariVoice(
+      id: 'ar.ahmedajamy',
+      nameAr: 'أحمد بن علي العجمي',
+      nameEn: 'Ahmed Al-Ajamy',
+      category: QariCategory.gulf,
+      originAr: 'المنطقة الشرقية — السعودية',
+      originEn: 'Eastern Province, Saudi Arabia',
+      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/ahmad-ajmi/r1/',
+      islamicNetworkBitrate: '128',
+    ),
+    QariVoice(
+      id: 'ar.shaatree',
+      nameAr: 'أبو بكر الشاطري',
+      nameEn: 'Abu Bakr Ash-Shatri',
+      category: QariCategory.gulf,
+      originAr: 'جدة — السعودية',
+      originEn: 'Jeddah, Saudi Arabia',
+      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/abubakr-shatri/r1/',
       islamicNetworkBitrate: '128',
     ),
     QariVoice(
       id: 'ar.hanirifai',
       nameAr: 'هاني الرفاعي',
       nameEn: 'Hani Ar-Rifai',
+      category: QariCategory.gulf,
+      originAr: 'جدة — السعودية',
+      originEn: 'Jeddah, Saudi Arabia',
       surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/hani-rifai/r1/',
       islamicNetworkBitrate: '192',
     ),
-    QariVoice(
-      id: 'ar.muhammadjibreel',
-      nameAr: 'محمد جبريل',
-      nameEn: 'Muhammad Jibreel',
-      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/muhammad-jibreel/r1/',
-      islamicNetworkBitrate: '128',
-    ),
+
+    // --- Classic Egyptian Masters (4) ---
     QariVoice(
       id: 'ar.husary',
       nameAr: 'محمود خليل الحصري',
       nameEn: 'Mahmoud Khalil Al-Husary',
+      category: QariCategory.egypt,
+      originAr: 'مصر — رواية حفص مرتّل',
+      originEn: 'Egypt • Hafs Murattal',
       surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/mahmoud-husary/r1/',
       islamicNetworkBitrate: '128',
     ),
@@ -296,6 +386,9 @@ class QariVoice {
       id: 'ar.minshawi',
       nameAr: 'محمد صديق المنشاوي',
       nameEn: 'Muhammad Siddiq Al-Minshawi',
+      category: QariCategory.egypt,
+      originAr: 'مصر — تلاوة خاشعة',
+      originEn: 'Egypt • Classic Murattal',
       surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/muhammad-minshawi/r1/',
       islamicNetworkBitrate: '128',
     ),
@@ -303,15 +396,36 @@ class QariVoice {
       id: 'ar.abdulsamad',
       nameAr: 'عبدالباسط عبدالصمد',
       nameEn: 'Abdul Basit Abdus Samad',
+      category: QariCategory.egypt,
+      originAr: 'مصر — ترتيل أصيل',
+      originEn: 'Egypt • Timeless Murattal',
       surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/abdulbasit-abdulsamad/r3/',
       islamicNetworkBitrate: '64',
+    ),
+    QariVoice(
+      id: 'ar.muhammadjibreel',
+      nameAr: 'محمد جبريل',
+      nameEn: 'Muhammad Jibreel',
+      category: QariCategory.egypt,
+      originAr: 'القاهرة — مصر',
+      originEn: 'Cairo, Egypt',
+      surahAudioBaseUrl: 'https://cdn.mp3quran.net/audio/muhammad-jibreel/r1/',
+      islamicNetworkBitrate: '128',
     ),
   ];
 
   static QariVoice byId(String id) => available.firstWhere(
         (q) => q.id == id,
+        orElse: () => byIdOrDefault,
+      );
+
+  static QariVoice get byIdOrDefault => available.firstWhere(
+        (q) => q.id == defaultId,
         orElse: () => available.first,
       );
+
+  static List<QariVoice> byCategory(QariCategory category) =>
+      available.where((q) => q.category == category).toList(growable: false);
 }
 
 class DailyAyahRef {

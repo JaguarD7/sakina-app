@@ -6,8 +6,10 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/arabic_utils.dart';
 import '../../core/widgets/arabesque_painter.dart';
 import '../../data/models/prayer_models.dart';
+import '../../providers/adhan_audio_provider.dart';
 import '../../providers/prayer_provider.dart';
 import '../../providers/settings_provider.dart';
+import 'muezzin_picker_screen.dart';
 import 'qibla_compass_widget.dart';
 
 class PrayerQiblaScreen extends StatelessWidget {
@@ -257,7 +259,128 @@ class PrayerQiblaScreen extends StatelessWidget {
             isArabic: isAr,
           ),
 
-          const SizedBox(height: 22),
+          const SizedBox(height: 18),
+
+          // Active Muezzin Banner Card
+          Consumer<AdhanAudioProvider>(
+            builder: (context, adhan, _) {
+              final activeMuezzin = settings.muezzin;
+              final isPlayingThis = adhan.isMuezzinActive(activeMuezzin.id);
+              return SakinaCard(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                borderRadius: 18,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const MuezzinPickerScreen(),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: AppColors.softGoldTint,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        Icons.mosque_rounded,
+                        color: titleColor,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            isAr ? 'المؤذّن المختار' : 'Active Muezzin',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.sandWarmGold,
+                            ),
+                          ),
+                          Text(
+                            activeMuezzin.label(isArabic: isAr),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: isDark
+                                  ? AppColors.nightText
+                                  : AppColors.deepForestOlive,
+                            ),
+                          ),
+                          Text(
+                            settings.useDedicatedFajrAdhan
+                                ? (isAr
+                                    ? 'الفجر: ${settings.fajrMuezzin.nameAr}'
+                                    : 'Fajr: ${settings.fajrMuezzin.nameEn}')
+                                : activeMuezzin.location(isArabic: isAr),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: mutedColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton.filledTonal(
+                      style: IconButton.styleFrom(
+                        backgroundColor: isPlayingThis
+                            ? AppColors.mutedChampagneGold
+                            : AppColors.softGoldTint,
+                      ),
+                      tooltip: isPlayingThis
+                          ? (isAr ? 'إيقاف' : 'Stop')
+                          : (isAr ? 'استماع' : 'Preview'),
+                      onPressed: () {
+                        HapticFeedback.lightImpact();
+                        adhan.togglePreview(activeMuezzin);
+                      },
+                      icon: Icon(
+                        isPlayingThis
+                            ? Icons.stop_rounded
+                            : Icons.play_arrow_rounded,
+                        size: 19,
+                        color: isPlayingThis
+                            ? AppColors.deepForestOliveDark
+                            : titleColor,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        foregroundColor: titleColor,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        minimumSize: const Size(0, 34),
+                      ),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const MuezzinPickerScreen(),
+                        ),
+                      ),
+                      child: Text(
+                        isAr ? 'تغيير' : 'Change',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+
+          const SizedBox(height: 18),
 
           // Adhan & Notification Controller Header
           Row(

@@ -11,6 +11,7 @@ import '../../data/models/quran_models.dart';
 import '../../data/repositories/quran_repository.dart';
 import '../../providers/quran_provider.dart';
 import '../../providers/settings_provider.dart';
+import 'qari_picker_screen.dart';
 
 /// Authentic 604-page Madinah Paper Mushaf Reader (default view) with
 /// 1-tap toggle to classic Ayah list mode, inline Tafsir/Translation bottom sheet,
@@ -177,91 +178,8 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
     SettingsProvider settings,
     QuranProvider quran,
     bool isAr,
-  ) async {
-    final night = Theme.of(context).brightness == Brightness.dark;
-    final titleColor = night ? AppColors.goldLight : AppColors.deepForestOlive;
-    final textColor = night ? AppColors.nightText : AppColors.deepForestOlive;
-    final mutedColor = night ? AppColors.nightMuted : AppColors.mutedOlive;
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.68,
-        maxChildSize: 0.90,
-        builder: (_, scrollController) => Column(
-          children: [
-            const SizedBox(height: 10),
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppColors.goldHairline,
-                borderRadius: BorderRadius.circular(4),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                isAr
-                    ? 'اختر القارئ (${ArabicUtils.formatInt(QariVoice.available.length)} قارئاً)'
-                    : 'Choose Reciter (${QariVoice.available.length} Qaris)',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: titleColor,
-                ),
-              ),
-            ),
-            Expanded(
-              child: ListView.separated(
-                controller: scrollController,
-                itemCount: QariVoice.available.length,
-                separatorBuilder: (_, _) =>
-                    const Divider(indent: 16, endIndent: 16),
-                itemBuilder: (_, i) {
-                  final q = QariVoice.available[i];
-                  final selected = q.id == settings.qari.id;
-                  return ListTile(
-                    leading: Icon(
-                      selected
-                          ? Icons.check_circle_rounded
-                          : Icons.record_voice_over_outlined,
-                      color: selected ? AppColors.goldLight : mutedColor,
-                    ),
-                    title: Text(
-                      isAr ? q.nameAr : q.nameEn,
-                      style: TextStyle(
-                        fontWeight:
-                            selected ? FontWeight.w800 : FontWeight.w600,
-                        color: textColor,
-                      ),
-                    ),
-                    subtitle: Text(
-                      isAr ? q.nameEn : q.nameAr,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: mutedColor,
-                      ),
-                    ),
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      final wasActive =
-                          quran.isAudioPlaying || quran.isAudioLoading;
-                      settings.setQari(q.id);
-                      Navigator.of(ctx).pop();
-                      if (wasActive) {
-                        quran.restartWithCurrentQari();
-                      }
-                    },
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+  ) {
+    return showOrganizedQariPickerSheet(context, restartIfPlaying: true);
   }
 
   Future<void> _showAyahSheet(

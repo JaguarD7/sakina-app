@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../data/models/prayer_models.dart';
+import '../../providers/adhan_audio_provider.dart';
 import '../../providers/athkar_provider.dart';
 import '../../providers/quran_provider.dart';
 import '../../providers/settings_provider.dart';
@@ -154,9 +156,122 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         : AppColors.pastelSage.withValues(alpha: 0.72);
 
     return Scaffold(
-      body: IndexedStack(
-        index: _selectedIndex,
-        children: screens,
+      body: Stack(
+        children: [
+          IndexedStack(
+            index: _selectedIndex,
+            children: screens,
+          ),
+          Consumer<AdhanAudioProvider>(
+            builder: (context, adhan, _) {
+              final m = adhan.playingMuezzin;
+              if (!adhan.isActive || m == null) return const SizedBox.shrink();
+              final p = adhan.activePrayer;
+              final title = p != null
+                  ? (isAr
+                      ? 'حان الآن موعد صلاة ${p.label(isArabic: true)}'
+                      : 'Time for ${p.label(isArabic: false)} Prayer')
+                  : (isAr ? 'معاينة صوت الأذان' : 'Adhan Preview');
+              return SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        gradient: AppColors.heroGradient,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: AppColors.mutedChampagneGold,
+                          width: 1.1,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.3),
+                            blurRadius: 14,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.mosque_rounded,
+                            color: AppColors.mutedChampagneGold,
+                            size: 24,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: AppColors.goldLight,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                Text(
+                                  m.label(isArabic: isAr),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: AppColors.warmOffWhite,
+                                    fontSize: 11.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (adhan.isLoading)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 6),
+                              child: SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: AppColors.goldLight,
+                                ),
+                              ),
+                            ),
+                          FilledButton.tonal(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.mutedChampagneGold,
+                              foregroundColor: AppColors.deepForestOliveDark,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              minimumSize: const Size(0, 32),
+                            ),
+                            onPressed: adhan.stop,
+                            child: Text(
+                              isAr ? 'إيقاف' : 'Stop',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
       ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(

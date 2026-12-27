@@ -10,7 +10,10 @@ class SettingsProvider extends ChangeNotifier {
   String _languageCode = 'ar';
   String _calculationMethodId = 'umm_al_qura';
   int _hijriOffsetDays = 0;
-  String _qariId = QariVoice.available.first.id;
+  String _qariId = QariVoice.defaultId;
+  String _muezzinId = MuezzinVoice.defaultMainId;
+  String _fajrMuezzinId = MuezzinVoice.defaultFajrId;
+  bool _useDedicatedFajrAdhan = true;
   double _quranFontSize = 25;
   bool _isDarkMode = false;
   bool _tasbihSoundEnabled = true;
@@ -34,7 +37,15 @@ class SettingsProvider extends ChangeNotifier {
     _calculationMethodId =
         box.get('calculationMethodId', defaultValue: 'umm_al_qura') as String;
     _hijriOffsetDays = (box.get('hijriOffsetDays', defaultValue: 0) as int).clamp(-2, 2);
-    _qariId = box.get('qariId', defaultValue: QariVoice.available.first.id) as String;
+    _qariId = box.get('qariId', defaultValue: QariVoice.defaultId) as String;
+    _muezzinId =
+        box.get('muezzinId', defaultValue: MuezzinVoice.defaultMainId) as String;
+    _fajrMuezzinId = box.get(
+      'fajrMuezzinId',
+      defaultValue: MuezzinVoice.defaultFajrId,
+    ) as String;
+    _useDedicatedFajrAdhan =
+        box.get('useDedicatedFajrAdhan', defaultValue: true) as bool;
     _quranFontSize =
         (box.get('quranFontSize', defaultValue: 25.0) as num).toDouble().clamp(18, 38);
     _isDarkMode = box.get(
@@ -59,12 +70,22 @@ class SettingsProvider extends ChangeNotifier {
       CalculationMethodOption.byId(_calculationMethodId);
   int get hijriOffsetDays => _hijriOffsetDays;
   QariVoice get qari => QariVoice.byId(_qariId);
+  MuezzinVoice get muezzin => MuezzinVoice.byId(_muezzinId);
+  MuezzinVoice get fajrMuezzin => MuezzinVoice.byId(_fajrMuezzinId);
+  bool get useDedicatedFajrAdhan => _useDedicatedFajrAdhan;
   double get quranFontSize => _quranFontSize;
   bool get isDarkMode => _isDarkMode;
   bool get quranNightMode => _isDarkMode;
   bool get tasbihSoundEnabled => _tasbihSoundEnabled;
   bool get tasbihHapticsEnabled => _tasbihHapticsEnabled;
   Map<PrayerName, PrayerAlertMode> get alertModes => Map.unmodifiable(_alertModes);
+
+  MuezzinVoice effectiveMuezzinFor(PrayerName prayer) {
+    if (prayer == PrayerName.fajr && _useDedicatedFajrAdhan) {
+      return fajrMuezzin;
+    }
+    return muezzin;
+  }
 
   PrayerAlertMode alertModeFor(PrayerName prayer) =>
       _alertModes[prayer] ?? PrayerAlertMode.notification;
@@ -95,6 +116,27 @@ class SettingsProvider extends ChangeNotifier {
     if (_qariId == qariId) return;
     _qariId = qariId;
     await _storage.settingsBox.put('qariId', qariId);
+    notifyListeners();
+  }
+
+  Future<void> setMuezzin(String muezzinId) async {
+    if (_muezzinId == muezzinId) return;
+    _muezzinId = muezzinId;
+    await _storage.settingsBox.put('muezzinId', muezzinId);
+    notifyListeners();
+  }
+
+  Future<void> setFajrMuezzin(String muezzinId) async {
+    if (_fajrMuezzinId == muezzinId) return;
+    _fajrMuezzinId = muezzinId;
+    await _storage.settingsBox.put('fajrMuezzinId', muezzinId);
+    notifyListeners();
+  }
+
+  Future<void> setUseDedicatedFajrAdhan(bool enabled) async {
+    if (_useDedicatedFajrAdhan == enabled) return;
+    _useDedicatedFajrAdhan = enabled;
+    await _storage.settingsBox.put('useDedicatedFajrAdhan', enabled);
     notifyListeners();
   }
 

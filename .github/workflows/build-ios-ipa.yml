@@ -36,6 +36,17 @@ jobs:
       - name: Build unsigned iOS release app
         run: flutter build ios --release --no-codesign
 
+      - name: Verify bundled iOS Adhan notification sounds
+        run: |
+          COUNT=$(ls -1 build/ios/iphoneos/Runner.app/adhan_*.caf 2>/dev/null | wc -l | tr -d ' ')
+          echo "Bundled adhan_*.caf count: ${COUNT}"
+          test "${COUNT}" -ge 21
+          for f in build/ios/iphoneos/Runner.app/adhan_*.caf; do
+            DUR=$(afinfo "$f" | awk '/estimated duration:/ {print $3}')
+            echo "  $(basename "$f"): ${DUR}s"
+            python3 -c "assert float('${DUR}') < 29.8, '${f} exceeds 30s UNNotificationSound limit!'"
+          done
+
       - name: Package Runner.app into Sakina-iOS.ipa
         run: |
           mkdir -p Payload
@@ -65,10 +76,10 @@ jobs:
               --notes "نسخة الآيفون الأصلية **Sakina-iOS.ipa** (غير موقّعة — جاهزة للتثبيت عبر AltStore / SideStore / Sideloadly / ESign أو التوقيع بشهادة مطوّر Apple).
 
           ### أبرز ما في الإصدار ${TAG}:
-          - إضافة الوضع الداكن (Dark Mode) في جميع القوائم الرئيسية بنفس ألوان الوضع الليلي في القرآن الكريم
-          - زر تبديل فوري للوضع الداكن/الفاتح (قمر/شمس) في أعلى كل شاشة رئيسية وخيار المظهر في الإعدادات
-          - توحيد حالة الوضع الليلي تلقائياً بين القرآن الكريم وباقي التطبيق
-          - شعار «سَكِينَة» المعتمد ودخول تلقائي سلس + اسم التطبيق باللغتين: «سكينة Sakina»
-          - تلاوة متواصلة للسور بدون فواصل (١٦ قارئاً) + تشغيل الآية المفردة والتوقف تلقائياً" \
+          - إضافة الأذان التلقائي لكل صلاة مع **٢٠ مؤذّناً معتمداً** (الحرمين الشريفين، الخليج والجزيرة، مصر والأقصى، وأذان الفجر الخاص)
+          - أصوات أذان أصلية مدمجة تعمل بدون إنترنت لإشعارات الآيفون والأندرويد + شريط أذان حي داخل التطبيق
+          - قوائم مرتّبة ومصنّفة وقابلة للبحث لكل من **المؤذّنين (٢٠)** و**قرّاء القرآن الكريم (١٦)** مع تجربة صوت فورية
+          - الوضع الداكن (Dark Mode) في جميع القوائم الرئيسية بنفس ألوان الوضع الليلي في القرآن الكريم
+          - تلاوة متواصلة للسور بدون فواصل + تشغيل الآية المفردة والتوقف تلقائياً" \
               --latest
           fi

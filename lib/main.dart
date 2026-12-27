@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
@@ -6,6 +8,7 @@ import 'package:provider/provider.dart';
 import 'core/theme/app_theme.dart';
 import 'data/repositories/quran_repository.dart';
 import 'features/splash/splash_screen.dart';
+import 'providers/adhan_audio_provider.dart';
 import 'providers/athkar_provider.dart';
 import 'providers/prayer_provider.dart';
 import 'providers/quran_provider.dart';
@@ -66,23 +69,40 @@ class SakinaApp extends StatelessWidget {
             settings: ctx.read<SettingsProvider>(),
           ),
         ),
-        ChangeNotifierProvider<PrayerProvider>(
-          create: (ctx) => PrayerProvider(
-            storage: storage,
-            prayerService: PrayerService(),
-            locationService: LocationService(),
-            notificationService: notificationService,
-            widgetSyncService: widgetSyncService,
-            settings: ctx.read<SettingsProvider>(),
-          ),
+        ChangeNotifierProvider<AdhanAudioProvider>(
+          create: (_) => AdhanAudioProvider(),
         ),
         ChangeNotifierProvider<QuranProvider>(
-          create: (ctx) => QuranProvider(
-            repository: quranRepository,
-            storage: storage,
-            widgetSyncService: widgetSyncService,
-            settings: ctx.read<SettingsProvider>(),
-          ),
+          create: (ctx) {
+            final adhan = ctx.read<AdhanAudioProvider>();
+            final quran = QuranProvider(
+              repository: quranRepository,
+              storage: storage,
+              widgetSyncService: widgetSyncService,
+              settings: ctx.read<SettingsProvider>(),
+            );
+            quran.onWillPlay = () => unawaited(adhan.stop());
+            adhan.onWillPlay = () => unawaited(quran.stopAudio());
+            return quran;
+          },
+        ),
+        ChangeNotifierProvider<PrayerProvider>(
+          create: (ctx) {
+            final adhan = ctx.read<AdhanAudioProvider>();
+            return PrayerProvider(
+              storage: storage,
+              prayerService: PrayerService(),
+              locationService: LocationService(),
+              notificationService: notificationService,
+              widgetSyncService: widgetSyncService,
+              settings: ctx.read<SettingsProvider>(),
+              onPrayerTimeReached: (prayer, muezzin) {
+                unawaited(
+                  adhan.playLiveAdhan(muezzin: muezzin, prayer: prayer),
+                );
+              },
+            );
+          },
         ),
         ChangeNotifierProvider<AthkarProvider>(
           create: (ctx) => AthkarProvider(
