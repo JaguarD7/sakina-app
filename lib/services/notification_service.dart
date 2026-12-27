@@ -5,14 +5,85 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../data/models/prayer_models.dart';
 
-/// Manages local prayer alerts & per-Muezzin custom Adhan sound channels
-/// across Android (`res/raw/adhan_<id>.mp3`) and iOS (`adhan_<id>.caf`).
+/// Manages local prayer alerts, per-Muezzin custom Adhan sound channels
+/// across Android (`res/raw/adhan_<id>.mp3`) and iOS (`adhan_<id>.caf`),
+/// and recurring hourly Athkar reminders.
 class NotificationService {
-  static const String channelTakbeer = 'sakina_takbeer_v2';
+  static const String channelTakbeer = 'sakina_takbeer_v3';
   static const String channelAlert = 'sakina_alert';
+  static const String channelAthkarHourly = 'sakina_athkar_hourly_v1';
+
+  static const int _prayerIdBase = 100;
+  static const int _prayerIdEnd = 110;
+  static const int _athkarIdBase = 200;
+  static const int _athkarIdEnd = 224;
+  static const int _testAthkarId = 998;
+  static const int _testAdhanId = 999;
 
   static String adhanChannelId(MuezzinVoice muezzin) =>
-      'sakina_adhan_${muezzin.id}';
+      'sakina_adhan_v3_${muezzin.id}';
+
+  /// 24 authentic short Athkar (from Hisn al-Muslim / Sahih al-Bukhari & Muslim)
+  /// rotated across the daily hourly reminder schedule.
+  static const List<({String ar, String en})> hourlyAthkarMessages = [
+    (ar: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ', en: 'SubhanAllahi wa bihamdihi, SubhanAllahil-Azim'),
+    (ar: 'لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ', en: 'La ilaha illAllah wahdahu la sharika lah, lahul-mulku wa lahul-hamd'),
+    (ar: 'اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ', en: 'Allahumma salli wa sallim ala Nabiyyina Muhammad'),
+    (ar: 'أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ وَأَتُوبُ إِلَيْهِ', en: 'Astaghfirullahal-Azim wa atubu ilayh'),
+    (ar: 'الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ', en: 'Alhamdulillahi Rabbil-Alamin'),
+    (ar: 'لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ', en: 'La hawla wa la quwwata illa billah'),
+    (ar: 'سُبْحَانَ اللَّهِ وَالْحَمْدُ لِلَّهِ وَلَا إِلَهَ إِلَّا اللَّهُ وَاللَّهُ أَكْبَرُ', en: 'SubhanAllah, walhamdulillah, wa la ilaha illAllah, wallahu Akbar'),
+    (ar: 'حَسْبُنَا اللَّهُ وَنِعْمَ الْوَكِيلُ', en: 'HasbunAllahu wa ni\'mal-Wakeel'),
+    (ar: 'لَا إِلَهَ إِلَّا أَنْتَ سُبْحَانَكَ إِنِّي كُنْتُ مِنَ الظَّالِمِينَ', en: 'La ilaha illa Anta Subhanaka inni kuntu minaz-zalimin'),
+    (ar: 'يَا حَيُّ يَا قَيُّومُ بِرَحْمَتِكَ أَسْتَغِيثُ', en: 'Ya Hayyu Ya Qayyum, bi-rahmatika astagheeth'),
+    (ar: 'اللَّهُمَّ أَعِنِّي عَلَى ذِكْرِكَ وَشُكْرِكَ وَحُسْنِ عِبَادَتِكَ', en: 'Allahumma a\'inni ala dhikrika wa shukrika wa husni ibadatik'),
+    (ar: 'رَبِّ اغْفِرْ لِي وَلِوَالِدَيَّ وَلِلْمُؤْمِنِينَ', en: 'Rabbighfir li wa li-walidayya wa lil-mu\'minin'),
+    (ar: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ عَدَدَ خَلْقِهِ وَرِضَا نَفْسِهِ وَزِنَةَ عَرْشِهِ وَمِدَادَ كَلِمَاتِهِ', en: 'SubhanAllahi wa bihamdihi adada khalqih wa rida nafsih'),
+    (ar: 'اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَفْوَ وَالْعَافِيَةَ فِي الدُّنْيَا وَالْآخِرَةِ', en: 'Allahumma inni as\'alukal-afwa wal-afiyah fid-dunya wal-akhirah'),
+    (ar: 'اللَّهُمَّ إِنَّكَ عَفُوٌّ تُحِبُّ الْعَفْوَ فَاعْفُ عَنِّي', en: 'Allahumma innaka Afuwwun tuhibbul-afwa fa\'fu anni'),
+    (ar: 'رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ', en: 'Rabbana atina fid-dunya hasanah wa fil-akhirati hasanah'),
+    (ar: 'يَا مُقَلِّبَ الْقُلُوبِ ثَبِّتْ قَلْبِي عَلَى دِينِكَ', en: 'Ya Muqallibal-qulub thabbit qalbi ala dinik'),
+    (ar: 'أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ', en: 'Astaghfirullaha wa atubu ilayh'),
+    (ar: 'اللَّهُمَّ إِنِّي أَسْأَلُكَ عِلْمًا نَافِعًا وَرِزْقًا طَيِّبًا وَعَمَلًا مُتَقَبَّلًا', en: 'Allahumma inni as\'aluka ilman nafi\'an wa rizqan tayyiban'),
+    (ar: 'سُبْحَانَ اللَّهِ الْعَظِيمِ وَبِحَمْدِهِ', en: 'SubhanAllahil-Azim wa bihamdihi'),
+    (ar: 'اللَّهُمَّ بَارِكْ لَنَا فِي أَوْقَاتِنَا وَأَعْمَالِنَا', en: 'Allahumma barik lana fi awqatina wa a\'malina'),
+    (ar: 'اللَّهُ أَكْبَرُ كَبِيرًا، وَالْحَمْدُ لِلَّهِ كَثِيرًا، وَسُبْحَانَ اللَّهِ بُكْرَةً وَأَصِيلًا', en: 'Allahu Akbaru kabira, walhamdulillahi kathira'),
+    (ar: 'تَوَكَّلْتُ عَلَى اللَّهِ، وَلَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ', en: 'Tawakkaltu alallah, wa la hawla wa la quwwata illa billah'),
+    (ar: 'رَضِيتُ بِاللَّهِ رَبًّا وَبِالْإِسْلَامِ دِينًا وَبِمُحَمَّدٍ ﷺ نَبِيًّا', en: 'Raditu billahi Rabban wa bil-Islami dinan wa bi-Muhammadin nabiyya'),
+  ];
+
+  /// Resolves an IANA timezone location name matching the device UTC [offset]
+  /// so `tz.local` never silently defaults to UTC.
+  static String resolveLocalLocationName(Duration offset, [DateTime? now]) {
+    final hours = offset.inMinutes;
+    const preferredByOffsetMinutes = <int, String>{
+      180: 'Asia/Riyadh', // UTC+3 (KSA, Kuwait, Qatar, Bahrain, Iraq, Jordan)
+      240: 'Asia/Dubai', // UTC+4 (UAE, Oman)
+      120: 'Africa/Cairo', // UTC+2 (Egypt, Levant)
+      60: 'Africa/Algiers', // UTC+1
+      0: 'UTC',
+      300: 'Asia/Karachi', // UTC+5
+      330: 'Asia/Kolkata', // UTC+5:30
+      420: 'Asia/Jakarta', // UTC+7
+      480: 'Asia/Kuala_Lumpur', // UTC+8
+      -300: 'America/New_York', // UTC-5
+      -240: 'America/New_York', // UTC-4 EDT
+      -480: 'America/Los_Angeles', // UTC-8
+    };
+    final preferred = preferredByOffsetMinutes[hours];
+    if (preferred != null &&
+        tz.timeZoneDatabase.locations.containsKey(preferred)) {
+      return preferred;
+    }
+
+    final refMs = (now ?? DateTime.now()).millisecondsSinceEpoch;
+    for (final entry in tz.timeZoneDatabase.locations.entries) {
+      if (entry.value.timeZone(refMs).offset == offset) {
+        return entry.key;
+      }
+    }
+    return 'UTC';
+  }
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
@@ -23,6 +94,14 @@ class NotificationService {
     if (_initialized || kIsWeb) return;
     try {
       tz_data.initializeTimeZones();
+      final now = DateTime.now();
+      final localZone = resolveLocalLocationName(now.timeZoneOffset, now);
+      try {
+        tz.setLocalLocation(tz.getLocation(localZone));
+      } catch (_) {
+        tz.setLocalLocation(tz.UTC);
+      }
+
       const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
       const darwinInit = DarwinInitializationSettings(
         requestAlertPermission: true,
@@ -39,6 +118,17 @@ class NotificationService {
       final android = _plugin.resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin>();
       if (android != null) {
+        // Delete legacy v1/v2 channels that may have been cached without raw MP3 sound files.
+        for (final legacy in <String>[
+          'sakina_takbeer_v2',
+          'sakina_takbeer',
+          for (final m in MuezzinVoice.available) 'sakina_adhan_${m.id}',
+        ]) {
+          try {
+            await android.deleteNotificationChannel(channelId: legacy);
+          } catch (_) {}
+        }
+
         await android.createNotificationChannel(
           const AndroidNotificationChannel(
             channelTakbeer,
@@ -60,10 +150,24 @@ class NotificationService {
             channelAlert,
             'إشعارات الصلاة',
             description: 'تذكير هادئ بمواعيد الصلوات',
-            importance: Importance.defaultImportance,
+            importance: Importance.high,
+            playSound: true,
+            enableVibration: true,
           ),
         );
         _createdChannels.add(channelAlert);
+
+        await android.createNotificationChannel(
+          const AndroidNotificationChannel(
+            channelAthkarHourly,
+            'تذكير الأذكار كل ساعة',
+            description: 'إشعارات ذكر الله وتذكير الأذكار الدورية كل ساعة',
+            importance: Importance.high,
+            playSound: true,
+            enableVibration: true,
+          ),
+        );
+        _createdChannels.add(channelAthkarHourly);
 
         await _ensureAdhanChannel(
           MuezzinVoice.byId(MuezzinVoice.defaultMainId),
@@ -185,6 +289,57 @@ class NotificationService {
     }
   }
 
+  NotificationDetails _athkarDetails({required String body}) {
+    return NotificationDetails(
+      android: AndroidNotificationDetails(
+        channelAthkarHourly,
+        'تذكير الأذكار كل ساعة',
+        channelDescription: body,
+        importance: Importance.high,
+        priority: Priority.high,
+        playSound: true,
+        enableVibration: true,
+        styleInformation: BigTextStyleInformation(body),
+      ),
+      iOS: const DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: true,
+      ),
+    );
+  }
+
+  Future<void> _zonedScheduleSafe({
+    required int id,
+    required String title,
+    required String body,
+    required tz.TZDateTime scheduledDate,
+    required NotificationDetails details,
+  }) async {
+    try {
+      await _plugin.zonedSchedule(
+        id: id,
+        title: title,
+        body: body,
+        scheduledDate: scheduledDate,
+        notificationDetails: details,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        matchDateTimeComponents: DateTimeComponents.time,
+      );
+    } catch (_) {
+      // Graceful fallback if exact alarm permission is withheld by OEM/user
+      await _plugin.zonedSchedule(
+        id: id,
+        title: title,
+        body: body,
+        scheduledDate: scheduledDate,
+        notificationDetails: details,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        matchDateTimeComponents: DateTimeComponents.time,
+      );
+    }
+  }
+
   Future<void> schedulePrayerAlerts({
     required DayPrayerSchedule schedule,
     required Map<PrayerName, PrayerAlertMode> modes,
@@ -193,7 +348,10 @@ class NotificationService {
   }) async {
     if (!_initialized || kIsWeb) return;
     try {
-      await _plugin.cancelAll();
+      // Cancel ONLY prayer notification IDs (100..109) so hourly Athkar stay scheduled.
+      for (var id = _prayerIdBase; id < _prayerIdEnd; id++) {
+        await _plugin.cancel(id: id);
+      }
       final now = DateTime.now();
 
       for (final entry in schedule.entries) {
@@ -229,29 +387,75 @@ class NotificationService {
           body: body,
         );
 
-        try {
-          await _plugin.zonedSchedule(
-            id: 100 + entry.name.index,
-            title: title,
-            body: body,
-            scheduledDate: tzTime,
-            notificationDetails: details,
-            androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-            matchDateTimeComponents: DateTimeComponents.time,
-          );
-        } catch (_) {
-          // Graceful fallback if exact alarm permission is withheld by OEM/user
-          await _plugin.zonedSchedule(
-            id: 100 + entry.name.index,
-            title: title,
-            body: body,
-            scheduledDate: tzTime,
-            notificationDetails: details,
-            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-            matchDateTimeComponents: DateTimeComponents.time,
-          );
-        }
+        await _zonedScheduleSafe(
+          id: _prayerIdBase + entry.name.index,
+          title: title,
+          body: body,
+          scheduledDate: tzTime,
+          details: details,
+        );
       }
+    } catch (_) {}
+  }
+
+  /// Schedules recurring daily Athkar reminder notifications at `:00` of every
+  /// [intervalHours] (`1`, `2`, or `3` hours; default `1` = 24 daily reminders).
+  Future<void> scheduleHourlyAthkar({
+    required bool enabled,
+    required int intervalHours,
+    required bool isArabic,
+  }) async {
+    if (!_initialized) {
+      await init();
+    }
+    if (!_initialized || kIsWeb) return;
+    try {
+      // Cancel ONLY Athkar reminder IDs (200..223).
+      for (var id = _athkarIdBase; id < _athkarIdEnd; id++) {
+        await _plugin.cancel(id: id);
+      }
+      if (!enabled) return;
+
+      final step = intervalHours.clamp(1, 3);
+      final now = DateTime.now();
+      final title = isArabic ? 'ذكر الله • سَكِينَة' : 'Remembrance • Sakina';
+
+      for (var hour = 0; hour < 24; hour += step) {
+        var scheduled = DateTime(now.year, now.month, now.day, hour, 0);
+        if (!scheduled.isAfter(now)) {
+          scheduled = scheduled.add(const Duration(days: 1));
+        }
+        final tzTime = tz.TZDateTime.from(scheduled, tz.local);
+        final msg = hourlyAthkarMessages[hour % hourlyAthkarMessages.length];
+        final body = isArabic ? msg.ar : msg.en;
+
+        await _zonedScheduleSafe(
+          id: _athkarIdBase + hour,
+          title: title,
+          body: body,
+          scheduledDate: tzTime,
+          details: _athkarDetails(body: body),
+        );
+      }
+    } catch (_) {}
+  }
+
+  Future<void> showTestAthkarNotification({required bool isArabic}) async {
+    if (!_initialized) {
+      await init();
+    }
+    if (!_initialized || kIsWeb) return;
+    try {
+      await requestPermissions();
+      final msg = hourlyAthkarMessages[
+          DateTime.now().hour % hourlyAthkarMessages.length];
+      final body = isArabic ? msg.ar : msg.en;
+      await _plugin.show(
+        id: _testAthkarId,
+        title: isArabic ? 'تذكير الأذكار — سَكِينَة' : 'Sakina Athkar Reminder',
+        body: body,
+        notificationDetails: _athkarDetails(body: body),
+      );
     } catch (_) {}
   }
 
@@ -270,7 +474,7 @@ class NotificationService {
           ? 'بصوت ${muezzin.nameAr} • الأذان والتنبيهات تعمل بنجاح'
           : 'Adhan by ${muezzin.nameEn} • Prayer alerts are working beautifully.';
       await _plugin.show(
-        id: 999,
+        id: _testAdhanId,
         title: isArabic ? 'تجربة الأذان — سَكِينَة' : 'Sakina Adhan Test',
         body: body,
         notificationDetails: _detailsForMode(

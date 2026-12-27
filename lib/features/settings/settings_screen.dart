@@ -64,11 +64,18 @@ class SettingsScreen extends StatelessWidget {
               LanguageTogglePill(
                 isArabic: isAr,
                 onToggle: () async {
-                  await settings.setLanguage(isAr ? 'en' : 'ar');
+                  final next = isAr ? 'en' : 'ar';
+                  await settings.setLanguage(next);
+                  if (!context.mounted) return;
                   await Future.wait([
                     prayer.syncWidgetNow(),
                     quran.syncDailyAyahWidget(),
                     athkar.syncWidgetNow(),
+                    context.read<NotificationService>().scheduleHourlyAthkar(
+                          enabled: settings.hourlyAthkarEnabled,
+                          intervalHours: settings.athkarIntervalHours,
+                          isArabic: next == 'ar',
+                        ),
                   ]);
                 },
               ),
@@ -110,10 +117,16 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   onSelected: (_) async {
                     await settings.setLanguage('ar');
+                    if (!context.mounted) return;
                     await Future.wait([
                       prayer.syncWidgetNow(),
                       quran.syncDailyAyahWidget(),
                       athkar.syncWidgetNow(),
+                      context.read<NotificationService>().scheduleHourlyAthkar(
+                            enabled: settings.hourlyAthkarEnabled,
+                            intervalHours: settings.athkarIntervalHours,
+                            isArabic: true,
+                          ),
                     ]);
                   },
                 ),
@@ -135,10 +148,16 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   onSelected: (_) async {
                     await settings.setLanguage('en');
+                    if (!context.mounted) return;
                     await Future.wait([
                       prayer.syncWidgetNow(),
                       quran.syncDailyAyahWidget(),
                       athkar.syncWidgetNow(),
+                      context.read<NotificationService>().scheduleHourlyAthkar(
+                            enabled: settings.hourlyAthkarEnabled,
+                            intervalHours: settings.athkarIntervalHours,
+                            isArabic: false,
+                          ),
                     ]);
                   },
                 ),
@@ -738,6 +757,84 @@ class SettingsScreen extends StatelessWidget {
                   onChanged: settings.setTasbihSound,
                 ),
                 const Divider(indent: 16, endIndent: 16),
+                SwitchListTile(
+                  title: Text(
+                    isAr
+                        ? 'تذكير الأذكار كل ساعة'
+                        : 'Hourly Athkar Reminder',
+                    style: TextStyle(fontWeight: FontWeight.w700, color: textColor),
+                  ),
+                  subtitle: Text(
+                    isAr
+                        ? 'إشعار دوري بذكر الله (يعمل حتى في الخلفية)'
+                        : 'Recurring remembrance alerts in the background',
+                    style: TextStyle(fontSize: 12, color: mutedColor),
+                  ),
+                  activeThumbColor: AppColors.goldLight,
+                  value: settings.hourlyAthkarEnabled,
+                  onChanged: (val) async {
+                    await settings.setHourlyAthkarEnabled(val);
+                    if (!context.mounted) return;
+                    await context
+                        .read<NotificationService>()
+                        .scheduleHourlyAthkar(
+                          enabled: val,
+                          intervalHours: settings.athkarIntervalHours,
+                          isArabic: isAr,
+                        );
+                  },
+                ),
+                if (settings.hourlyAthkarEnabled) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        for (final hours in [1, 2, 3])
+                          ChoiceChip(
+                            label: Text(
+                              isAr
+                                  ? (hours == 1
+                                      ? 'كل ساعة'
+                                      : hours == 2
+                                          ? 'كل ساعتين'
+                                          : 'كل ٣ ساعات')
+                                  : 'Every ${hours}h',
+                            ),
+                            selected: settings.athkarIntervalHours == hours,
+                            selectedColor: isDark
+                                ? AppColors.goldLight
+                                : AppColors.deepForestOlive,
+                            backgroundColor: isDark
+                                ? AppColors.nightSurface
+                                : AppColors.softCardTint,
+                            labelStyle: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: settings.athkarIntervalHours == hours
+                                  ? (isDark
+                                      ? AppColors.deepForestOliveDark
+                                      : AppColors.goldLight)
+                                  : textColor,
+                            ),
+                            onSelected: (_) async {
+                              await settings.setAthkarIntervalHours(hours);
+                              if (!context.mounted) return;
+                              await context
+                                  .read<NotificationService>()
+                                  .scheduleHourlyAthkar(
+                                    enabled: settings.hourlyAthkarEnabled,
+                                    intervalHours: hours,
+                                    isArabic: isAr,
+                                  );
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+                const Divider(indent: 16, endIndent: 16),
                 ListTile(
                   leading: Icon(
                     Icons.notifications_active_outlined,
@@ -761,6 +858,33 @@ class SettingsScreen extends StatelessWidget {
                           isAr
                               ? 'تم إرسال إشعار تجريبي بصوت ${activeMuezzin.nameAr}'
                               : 'Test Adhan alert sent (${activeMuezzin.nameEn})',
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const Divider(indent: 16, endIndent: 16),
+                ListTile(
+                  leading: Icon(
+                    Icons.spa_outlined,
+                    color: titleColor,
+                  ),
+                  title: Text(
+                    isAr ? 'إرسال تذكير أذكار تجريبي' : 'Send Test Athkar Reminder',
+                    style: TextStyle(fontWeight: FontWeight.w700, color: textColor),
+                  ),
+                  trailing: Icon(Icons.chevron_right_rounded, color: mutedColor),
+                  onTap: () async {
+                    await context
+                        .read<NotificationService>()
+                        .showTestAthkarNotification(isArabic: isAr);
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          isAr
+                              ? 'تم إرسال تذكير الأذكار التجريبي'
+                              : 'Test Athkar reminder sent',
                         ),
                       ),
                     );

@@ -62,7 +62,17 @@ class SakinaApp extends StatelessWidget {
       providers: [
         Provider<NotificationService>.value(value: notificationService),
         ChangeNotifierProvider<SettingsProvider>(
-          create: (_) => SettingsProvider(storage),
+          create: (_) {
+            final settings = SettingsProvider(storage);
+            unawaited(
+              notificationService.scheduleHourlyAthkar(
+                enabled: settings.hourlyAthkarEnabled,
+                intervalHours: settings.athkarIntervalHours,
+                isArabic: settings.isArabic,
+              ),
+            );
+            return settings;
+          },
         ),
         ChangeNotifierProvider<UpdateProvider>(
           create: (ctx) => UpdateProvider(

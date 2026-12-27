@@ -9,8 +9,8 @@ class UpdateProvider extends ChangeNotifier {
   final UpdateService _service;
   final SettingsProvider _settings;
 
-  String _currentVersionName = '1.7.1';
-  int _currentBuildNumber = 12;
+  String _currentVersionName = '1.7.2';
+  int _currentBuildNumber = 13;
   AppReleaseInfo? _latestRelease;
   bool _isChecking = false;
   bool _isDownloading = false;

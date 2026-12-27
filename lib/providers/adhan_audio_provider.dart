@@ -100,7 +100,9 @@ class AdhanAudioProvider extends ChangeNotifier {
       if (session != _sessionId) return;
 
       try {
-        await _player.setUrl(muezzin.audioUrl);
+        await _player
+            .setUrl(muezzin.audioUrl)
+            .timeout(const Duration(seconds: 4));
       } catch (_) {
         // Offline fallback on Android using the bundled raw Adhan recording.
         if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {

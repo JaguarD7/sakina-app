@@ -18,6 +18,8 @@ class SettingsProvider extends ChangeNotifier {
   bool _isDarkMode = false;
   bool _tasbihSoundEnabled = true;
   bool _tasbihHapticsEnabled = true;
+  bool _hourlyAthkarEnabled = true;
+  int _athkarIntervalHours = 1;
   final Map<PrayerName, PrayerAlertMode> _alertModes = {
     PrayerName.fajr: PrayerAlertMode.adhan,
     PrayerName.sunrise: PrayerAlertMode.silent,
@@ -54,6 +56,9 @@ class SettingsProvider extends ChangeNotifier {
     ) as bool;
     _tasbihSoundEnabled = box.get('tasbihSoundEnabled', defaultValue: true) as bool;
     _tasbihHapticsEnabled = box.get('tasbihHapticsEnabled', defaultValue: true) as bool;
+    _hourlyAthkarEnabled = box.get('hourlyAthkarEnabled', defaultValue: true) as bool;
+    _athkarIntervalHours =
+        (box.get('athkarIntervalHours', defaultValue: 1) as int).clamp(1, 3);
 
     for (final p in PrayerName.values) {
       final raw = box.get('alert_${p.name}') as String?;
@@ -78,6 +83,8 @@ class SettingsProvider extends ChangeNotifier {
   bool get quranNightMode => _isDarkMode;
   bool get tasbihSoundEnabled => _tasbihSoundEnabled;
   bool get tasbihHapticsEnabled => _tasbihHapticsEnabled;
+  bool get hourlyAthkarEnabled => _hourlyAthkarEnabled;
+  int get athkarIntervalHours => _athkarIntervalHours;
   Map<PrayerName, PrayerAlertMode> get alertModes => Map.unmodifiable(_alertModes);
 
   MuezzinVoice effectiveMuezzinFor(PrayerName prayer) {
@@ -170,6 +177,19 @@ class SettingsProvider extends ChangeNotifier {
   Future<void> setTasbihHaptics(bool enabled) async {
     _tasbihHapticsEnabled = enabled;
     await _storage.settingsBox.put('tasbihHapticsEnabled', enabled);
+    notifyListeners();
+  }
+
+  Future<void> setHourlyAthkarEnabled(bool enabled) async {
+    _hourlyAthkarEnabled = enabled;
+    await _storage.settingsBox.put('hourlyAthkarEnabled', enabled);
+    notifyListeners();
+  }
+
+  Future<void> setAthkarIntervalHours(int hours) async {
+    final clamped = hours.clamp(1, 3);
+    _athkarIntervalHours = clamped;
+    await _storage.settingsBox.put('athkarIntervalHours', clamped);
     notifyListeners();
   }
 
