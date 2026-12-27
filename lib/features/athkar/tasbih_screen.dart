@@ -11,7 +11,7 @@ import '../../data/models/athkar_models.dart';
 import '../../providers/athkar_provider.dart';
 import '../../providers/settings_provider.dart';
 
-class _SakinaBeadStyle {
+class _BeadStyle {
   final String id;
   final String nameAr;
   final String nameEn;
@@ -22,7 +22,7 @@ class _SakinaBeadStyle {
   final Color spacerDeep;
   final Color cord;
 
-  const _SakinaBeadStyle({
+  const _BeadStyle({
     required this.id,
     required this.nameAr,
     required this.nameEn,
@@ -34,11 +34,10 @@ class _SakinaBeadStyle {
     required this.cord,
   });
 
-  /// 3 cohesive bead styles harmonized strictly with Sakina's Emerald & Champagne Gold palette.
-  static const List<_SakinaBeadStyle> all = [
-    _SakinaBeadStyle(
+  static const List<_BeadStyle> all = [
+    _BeadStyle(
       id: 'emerald',
-      nameAr: 'زمرد سكينة',
+      nameAr: 'زمرد',
       nameEn: 'Emerald',
       highlight: Color(0xFF66C790),
       mid: Color(0xFF1F4B32),
@@ -47,9 +46,9 @@ class _SakinaBeadStyle {
       spacerDeep: Color(0xFF8C6923),
       cord: Color(0xFFC5A059),
     ),
-    _SakinaBeadStyle(
+    _BeadStyle(
       id: 'gold',
-      nameAr: 'ذهب سكينة',
+      nameAr: 'ذهب',
       nameEn: 'Gold',
       highlight: Color(0xFFFFF2C2),
       mid: Color(0xFFD4AF37),
@@ -58,9 +57,9 @@ class _SakinaBeadStyle {
       spacerDeep: Color(0xFF112117),
       cord: Color(0xFF466A53),
     ),
-    _SakinaBeadStyle(
+    _BeadStyle(
       id: 'pearl',
-      nameAr: 'لؤلؤ العاج',
+      nameAr: 'لؤلؤ',
       nameEn: 'Pearl',
       highlight: Color(0xFFFFFFFF),
       mid: Color(0xFFEAE3D2),
@@ -72,10 +71,8 @@ class _SakinaBeadStyle {
   ];
 }
 
-/// Fathakironi-style realistic animated electronic Misbaha harmonized strictly
-/// with Sakina's Light & Dark emerald/champagne-gold design language.
-/// Supports both tapping and vertical/horizontal swiping along the braided cord,
-/// metallic collar caps, bead-collision micro-bounce, ripple ring, and round celebration.
+/// Calm, spacious, arc-length-spaced interactive Tasbih harmonized with Sakina's
+/// Light and Dark emerald/champagne-gold palette.
 class TasbihScreen extends StatefulWidget {
   const TasbihScreen({super.key});
 
@@ -86,7 +83,7 @@ class TasbihScreen extends StatefulWidget {
 class _TasbihScreenState extends State<TasbihScreen>
     with TickerProviderStateMixin {
   late final AnimationController _slideController;
-  late final AnimationController _bounceController;
+  late final AnimationController _settleController;
   late final AnimationController _rippleController;
   late final AnimationController _celebrationController;
 
@@ -94,31 +91,31 @@ class _TasbihScreenState extends State<TasbihScreen>
   double _dragDistance = 0.0;
   bool _dragTriggered = false;
 
-  _SakinaBeadStyle get _style => _SakinaBeadStyle.all[_styleIndex];
+  _BeadStyle get _style => _BeadStyle.all[_styleIndex];
 
   @override
   void initState() {
     super.initState();
     _slideController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 210),
+      duration: const Duration(milliseconds: 260),
     );
-    _bounceController = AnimationController(
+    _settleController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 220),
+      duration: const Duration(milliseconds: 200),
     );
     _rippleController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 480),
+      duration: const Duration(milliseconds: 500),
     );
     _celebrationController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 950),
+      duration: const Duration(milliseconds: 900),
     );
 
     _slideController.addStatusListener((status) {
       if (status == AnimationStatus.completed && mounted) {
-        _bounceController.forward(from: 0);
+        _settleController.forward(from: 0);
       }
     });
   }
@@ -126,7 +123,7 @@ class _TasbihScreenState extends State<TasbihScreen>
   @override
   void dispose() {
     _slideController.dispose();
-    _bounceController.dispose();
+    _settleController.dispose();
     _rippleController.dispose();
     _celebrationController.dispose();
     super.dispose();
@@ -159,12 +156,12 @@ class _TasbihScreenState extends State<TasbihScreen>
     AthkarProvider athkar,
     SettingsProvider settings,
   ) {
-    // Allow natural diagonal/vertical/horizontal thumb swiping along the arched cord
-    final delta = details.delta.dy * 0.85 + details.delta.dx * 0.35;
+    final dy = details.delta.dy;
+    if (dy <= 0 && _dragDistance == 0) return;
     setState(() {
-      _dragDistance = (_dragDistance + delta).clamp(0.0, 90.0);
+      _dragDistance = (_dragDistance + dy).clamp(0.0, 96.0);
     });
-    if (!_dragTriggered && _dragDistance >= 46.0) {
+    if (!_dragTriggered && _dragDistance >= 48.0) {
       _dragTriggered = true;
       _advanceOneBead(athkar, settings);
       setState(() => _dragDistance = 0.0);
@@ -176,6 +173,13 @@ class _TasbihScreenState extends State<TasbihScreen>
     if (_dragDistance > 0) {
       setState(() => _dragDistance = 0.0);
     }
+  }
+
+  void _cycleBeadStyle() {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _styleIndex = (_styleIndex + 1) % _BeadStyle.all.length;
+    });
   }
 
   @override
@@ -193,8 +197,7 @@ class _TasbihScreenState extends State<TasbihScreen>
     final textColor = isDark ? AppColors.nightText : AppColors.darkCharcoal;
     final mutedColor = isDark ? AppColors.nightMuted : AppColors.mutedOlive;
     final cardBg = isDark ? AppColors.nightCard : AppColors.softCardElevated;
-    final accentGold =
-        isDark ? AppColors.goldLight : AppColors.sandWarmGold;
+    final accentGold = isDark ? AppColors.goldLight : AppColors.sandWarmGold;
 
     final roundNumber = target > 0
         ? ((count ~/ target) + (count > 0 && count % target == 0 ? 0 : 1))
@@ -202,8 +205,9 @@ class _TasbihScreenState extends State<TasbihScreen>
     final inRoundCount = target > 0
         ? (count > 0 && count % target == 0 ? target : count % target)
         : count;
-    final ringProgress =
-        target > 0 ? (inRoundCount / target).clamp(0.0, 1.0) : ((count % 33) / 33.0);
+    final ringProgress = target > 0
+        ? (inRoundCount / target).clamp(0.0, 1.0)
+        : ((count % 33) / 33.0);
 
     return Scaffold(
       body: Container(
@@ -222,20 +226,20 @@ class _TasbihScreenState extends State<TasbihScreen>
               child: CustomPaint(
                 painter: ArabesquePatternPainter(
                   color: isDark
-                      ? const Color(0x0CD4AF37)
-                      : const Color(0x10C5A059),
-                  cellSize: 60,
+                      ? const Color(0x0AD4AF37)
+                      : const Color(0x0EC5A059),
+                  cellSize: 64,
                 ),
               ),
             ),
             SafeArea(
               child: Column(
                 children: [
-                  // Top Bar aligned with Sakina screens
+                  // Minimal Top Bar
                   Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
+                      horizontal: 8,
+                      vertical: 4,
                     ),
                     child: Row(
                       children: [
@@ -249,7 +253,7 @@ class _TasbihScreenState extends State<TasbihScreen>
                         ),
                         Expanded(
                           child: Text(
-                            isAr ? 'المسبحة الإلكترونية' : 'Electronic Misbaha',
+                            isAr ? 'التسبيح' : 'Tasbih',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontFamily: 'Amiri',
@@ -259,12 +263,37 @@ class _TasbihScreenState extends State<TasbihScreen>
                             ),
                           ),
                         ),
+                        // Bead style cycle dot button
+                        IconButton(
+                          tooltip: isAr
+                              ? 'تغيير اللون: ${style.nameAr}'
+                              : 'Bead color: ${style.nameEn}',
+                          onPressed: _cycleBeadStyle,
+                          icon: Container(
+                            width: 22,
+                            height: 22,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: RadialGradient(
+                                center: const Alignment(-0.35, -0.35),
+                                colors: [
+                                  style.highlight,
+                                  style.mid,
+                                  style.deep,
+                                ],
+                              ),
+                              border: Border.all(
+                                color: accentGold,
+                                width: 1.4,
+                              ),
+                            ),
+                          ),
+                        ),
                         DarkModeToggleButton(
                           isDark: isDark,
                           tooltip: isAr ? 'الوضع الليلي' : 'Dark Mode',
                           onToggle: settings.toggleDarkMode,
                         ),
-                        const SizedBox(width: 4),
                         IconButton(
                           tooltip: isAr ? 'صوت النقر' : 'Click sound',
                           onPressed: () => settings
@@ -274,16 +303,16 @@ class _TasbihScreenState extends State<TasbihScreen>
                                 ? Icons.volume_up_rounded
                                 : Icons.volume_off_rounded,
                             color: titleColor,
-                            size: 22,
+                            size: 21,
                           ),
                         ),
                       ],
                     ),
                   ),
 
-                  // Dhikr Preset Selector Chips
+                  // Compact Preset Selector Chips
                   SizedBox(
-                    height: 38,
+                    height: 36,
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
                       physics: const BouncingScrollPhysics(),
@@ -299,7 +328,7 @@ class _TasbihScreenState extends State<TasbihScreen>
                           label: Text(
                             isAr ? p.phraseAr : p.phraseEn,
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: 11.8,
                               fontWeight:
                                   selected ? FontWeight.w800 : FontWeight.w600,
                               color: selected
@@ -318,7 +347,7 @@ class _TasbihScreenState extends State<TasbihScreen>
                             color: selected
                                 ? accentGold
                                 : AppColors.goldHairline,
-                            width: 0.9,
+                            width: 0.85,
                           ),
                           onSelected: (_) {
                             HapticFeedback.selectionClick();
@@ -329,227 +358,195 @@ class _TasbihScreenState extends State<TasbihScreen>
                     ),
                   ),
 
-                  const SizedBox(height: 10),
-
-                  // Active Dhikr & Sakina Counter Card
+                  // Open Clean Dhikr Phrase (no heavy box stealing vertical space)
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
-                      ),
-                      decoration: BoxDecoration(
-                        color: cardBg,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: AppColors.goldHairline,
-                          width: 0.9,
+                    padding: const EdgeInsets.fromLTRB(24, 14, 24, 4),
+                    child: Column(
+                      children: [
+                        Text(
+                          preset.phraseAr,
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: 'Amiri',
+                            fontSize: 27,
+                            fontWeight: FontWeight.w700,
+                            color: titleColor,
+                            height: 1.38,
+                          ),
                         ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: isDark
-                                ? Colors.black.withValues(alpha: 0.25)
-                                : AppColors.deepForestOlive
-                                    .withValues(alpha: 0.06),
-                            blurRadius: 14,
-                            offset: const Offset(0, 4),
+                        const SizedBox(height: 2),
+                        Text(
+                          preset.reference,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.2,
+                            color: mutedColor,
                           ),
-                        ],
-                      ),
-                      child: Column(
-                        children: [
-                          Text(
-                            preset.phraseAr,
-                            textAlign: TextAlign.center,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: 'Amiri',
-                              fontSize: 23,
-                              fontWeight: FontWeight.w700,
-                              color: titleColor,
-                              height: 1.35,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            preset.reference,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: mutedColor,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                ArabicUtils.formatInt(count, arabic: isAr),
-                                style: TextStyle(
-                                  fontFamily: 'Inter',
-                                  fontSize: 34,
-                                  fontWeight: FontWeight.w800,
-                                  color: titleColor,
-                                  height: 1.0,
-                                ),
-                              ),
-                              if (target > 0) ...[
-                                const SizedBox(width: 7),
-                                Text(
-                                  isAr
-                                      ? 'من ${ArabicUtils.formatInt(target)}'
-                                      : 'of $target',
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                    color: accentGold,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 9,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.softGoldTint,
-                                    borderRadius: BorderRadius.circular(14),
-                                    border: Border.all(
-                                      color: AppColors.goldHairline,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    isAr
-                                        ? 'الدورة ${ArabicUtils.formatInt(roundNumber)}'
-                                        : 'Round $roundNumber',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w800,
-                                      color: titleColor,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
 
-                  const SizedBox(height: 4),
-
-                  // Interactive Fathakironi-Style 3D Sliding Misbaha Area
+                  // Spacious Full-Height Interactive Strand + Side Counter
                   Expanded(
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: () => _advanceOneBead(athkar, settings),
-                      onPanUpdate: (d) => _onPanUpdate(d, athkar, settings),
-                      onPanEnd: _onPanEnd,
-                      onPanCancel: () {
+                      onVerticalDragUpdate: (d) =>
+                          _onPanUpdate(d, athkar, settings),
+                      onVerticalDragEnd: _onPanEnd,
+                      onVerticalDragCancel: () {
                         _dragTriggered = false;
                         setState(() => _dragDistance = 0.0);
                       },
                       child: Stack(
-                        alignment: Alignment.center,
                         children: [
-                          AnimatedBuilder(
-                            animation: Listenable.merge([
-                              _slideController,
-                              _bounceController,
-                              _rippleController,
-                              _celebrationController,
-                            ]),
-                            builder: (context, _) {
-                              final slideAnim = Curves.easeOutCubic
-                                  .transform(_slideController.value);
-                              final dragProgress =
-                                  (_dragDistance / 52.0).clamp(0.0, 1.0);
-                              final bounce = math.sin(
-                                    _bounceController.value * math.pi,
-                                  ) *
-                                  (1.0 - _bounceController.value);
-                              return SizedBox.expand(
-                                child: CustomPaint(
-                                  painter: _MisbahaStrandPainter(
+                          // Smooth arc-length-spaced bead strand
+                          Positioned.fill(
+                            child: AnimatedBuilder(
+                              animation: Listenable.merge([
+                                _slideController,
+                                _settleController,
+                                _rippleController,
+                                _celebrationController,
+                              ]),
+                              builder: (context, _) {
+                                final slideAnim = Curves.easeOutQuart
+                                    .transform(_slideController.value);
+                                final dragProgress =
+                                    (_dragDistance / 60.0).clamp(0.0, 1.0);
+                                final settle = math.sin(
+                                      _settleController.value * math.pi,
+                                    ) *
+                                    (1.0 - _settleController.value);
+                                return CustomPaint(
+                                  painter: _TasbihArcPainter(
                                     style: style,
                                     isDark: isDark,
+                                    isRtl: isAr,
                                     count: count,
                                     slideProgress: _slideController.isAnimating
                                         ? slideAnim
                                         : dragProgress,
-                                    collisionBounce: bounce,
+                                    settleBounce: settle,
                                     ripple: _rippleController.value,
-                                    ringProgress: ringProgress,
                                     celebration: _celebrationController.value,
                                   ),
-                                ),
-                              );
-                            },
+                                );
+                              },
+                            ),
                           ),
-                          // Floating "+١" subtle pulse
-                          AnimatedBuilder(
-                            animation: _rippleController,
-                            builder: (context, _) {
-                              final v = _rippleController.value;
-                              if (v <= 0.01 || v >= 0.99) {
-                                return const SizedBox.shrink();
-                              }
-                              return Transform.translate(
-                                offset: Offset(0, -14 - v * 42),
-                                child: Opacity(
-                                  opacity: (1.0 - v).clamp(0.0, 1.0),
-                                  child: Text(
-                                    isAr ? '+١' : '+1',
-                                    style: TextStyle(
-                                      fontSize: 22,
-                                      fontWeight: FontWeight.w800,
-                                      color: titleColor,
+
+                          // Floating Counter in the open opposite side (zero overlap!)
+                          Align(
+                            alignment: isAr
+                                ? const Alignment(0.46, -0.02)
+                                : const Alignment(-0.46, -0.02),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SizedBox(
+                                  width: 132,
+                                  height: 132,
+                                  child: CustomPaint(
+                                    painter: _CounterRingPainter(
+                                      progress: ringProgress,
+                                      trackColor: isDark
+                                          ? Colors.white.withValues(alpha: 0.12)
+                                          : AppColors.softSand,
+                                      progressColor: accentGold,
+                                    ),
+                                    child: Center(
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            ArabicUtils.formatInt(
+                                              count,
+                                              arabic: isAr,
+                                            ),
+                                            style: TextStyle(
+                                              fontFamily: 'Inter',
+                                              fontSize: 44,
+                                              fontWeight: FontWeight.w800,
+                                              color: titleColor,
+                                              height: 1.0,
+                                            ),
+                                          ),
+                                          if (target > 0) ...[
+                                            const SizedBox(height: 5),
+                                            Text(
+                                              isAr
+                                                  ? 'من ${ArabicUtils.formatInt(target)}'
+                                                  : 'of $target',
+                                              style: TextStyle(
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: accentGold,
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
-                              );
-                            },
-                          ),
-                          Positioned(
-                            bottom: 4,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: cardBg.withValues(alpha: 0.92),
-                                borderRadius: BorderRadius.circular(18),
-                                border: Border.all(
-                                  color: AppColors.goldHairline,
-                                  width: 0.8,
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.swipe_down_rounded,
-                                    size: 14,
-                                    color: accentGold,
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    isAr
-                                        ? 'اضغط أو اسحب لتحريك خرزات المسبحة'
-                                        : 'Tap or swipe to slide the beads',
-                                    style: TextStyle(
-                                      fontSize: 11.2,
-                                      color: mutedColor,
-                                      fontWeight: FontWeight.w600,
+                                if (target > 0) ...[
+                                  const SizedBox(height: 12),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 11,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.softGoldTint,
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(
+                                        color: AppColors.goldHairline,
+                                        width: 0.8,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      isAr
+                                          ? 'الدورة ${ArabicUtils.formatInt(roundNumber)}'
+                                          : 'Round $roundNumber',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: titleColor,
+                                      ),
                                     ),
                                   ),
                                 ],
-                              ),
+                                // Subtle hint shown only before the first tap
+                                if (count == 0) ...[
+                                  const SizedBox(height: 18),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.swipe_down_rounded,
+                                        size: 15,
+                                        color: accentGold,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        isAr
+                                            ? 'اضغط أو اسحب للتسبيح'
+                                            : 'Tap or swipe to count',
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: mutedColor,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
                         ],
@@ -557,184 +554,98 @@ class _TasbihScreenState extends State<TasbihScreen>
                     ),
                   ),
 
-                  // Bottom Sakina Control Dock
+                  // Slim Single-Row Bottom Control Bar
                   Container(
-                    margin: const EdgeInsets.fromLTRB(16, 6, 16, 14),
-                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+                    margin: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
                     decoration: BoxDecoration(
                       color: cardBg,
-                      borderRadius: BorderRadius.circular(20),
+                      borderRadius: BorderRadius.circular(18),
                       border: Border.all(
                         color: AppColors.goldHairline,
-                        width: 0.9,
+                        width: 0.85,
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: isDark
-                              ? Colors.black.withValues(alpha: 0.25)
-                              : AppColors.deepForestOlive
-                                  .withValues(alpha: 0.06),
-                          blurRadius: 12,
-                          offset: const Offset(0, -2),
-                        ),
-                      ],
                     ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
+                    child: Row(
                       children: [
-                        // 3 Sakina-Harmonized Bead Material Styles
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children:
-                              List.generate(_SakinaBeadStyle.all.length, (i) {
-                            final s = _SakinaBeadStyle.all[i];
-                            final selected = i == _styleIndex;
-                            return Expanded(
-                              child: Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 4),
-                                child: GestureDetector(
-                                  onTap: () {
-                                    HapticFeedback.selectionClick();
-                                    setState(() => _styleIndex = i);
-                                  },
-                                  child: AnimatedContainer(
-                                    duration: const Duration(milliseconds: 200),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 6,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: selected
-                                          ? AppColors.softGoldTint
-                                          : Colors.transparent,
-                                      borderRadius: BorderRadius.circular(14),
-                                      border: Border.all(
-                                        color: selected
-                                            ? accentGold
-                                            : AppColors.goldHairline,
-                                        width: selected ? 1.2 : 0.7,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Container(
-                                          width: 14,
-                                          height: 14,
-                                          decoration: BoxDecoration(
-                                            shape: BoxShape.circle,
-                                            gradient: RadialGradient(
-                                              center:
-                                                  const Alignment(-0.35, -0.35),
-                                              colors: [
-                                                s.highlight,
-                                                s.mid,
-                                                s.deep,
-                                              ],
-                                            ),
-                                            border: Border.all(
-                                              color: s.spacer
-                                                  .withValues(alpha: 0.7),
-                                              width: 0.7,
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 5),
-                                        Flexible(
-                                          child: Text(
-                                            isAr ? s.nameAr : s.nameEn,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: selected
-                                                  ? FontWeight.w800
-                                                  : FontWeight.w600,
-                                              color: selected
-                                                  ? titleColor
-                                                  : mutedColor,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
+                        ...([33, 99, 100, 0].map((t) {
+                          final selected = target == t;
+                          return Padding(
+                            padding: const EdgeInsetsDirectional.only(end: 5),
+                            child: ChoiceChip(
+                              visualDensity: VisualDensity.compact,
+                              showCheckmark: false,
+                              labelPadding:
+                                  const EdgeInsets.symmetric(horizontal: 5),
+                              label: Text(
+                                t == 0
+                                    ? '∞'
+                                    : ArabicUtils.formatInt(t, arabic: isAr),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: selected
+                                      ? (isDark
+                                          ? AppColors.deepForestOliveDark
+                                          : AppColors.goldLight)
+                                      : textColor,
                                 ),
                               ),
-                            );
-                          }),
-                        ),
-                        const SizedBox(height: 8),
-                        // Target Selector + Today's Total + Reset
-                        Row(
-                          children: [
-                            ...([33, 99, 100, 0].map((t) {
-                              final selected = target == t;
-                              return Padding(
-                                padding: const EdgeInsetsDirectional.only(end: 5),
-                                child: ChoiceChip(
-                                  visualDensity: VisualDensity.compact,
-                                  showCheckmark: false,
-                                  label: Text(
-                                    t == 0
-                                        ? '∞'
-                                        : ArabicUtils.formatInt(t, arabic: isAr),
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: selected
-                                          ? (isDark
-                                              ? AppColors.deepForestOliveDark
-                                              : AppColors.goldLight)
-                                          : textColor,
-                                    ),
-                                  ),
-                                  selected: selected,
-                                  selectedColor: isDark
-                                      ? AppColors.goldLight
-                                      : AppColors.deepForestOlive,
-                                  backgroundColor: isDark
-                                      ? AppColors.nightSurface
-                                      : AppColors.softCardTint,
-                                  side: const BorderSide(
-                                    color: AppColors.goldHairline,
-                                    width: 0.7,
-                                  ),
-                                  onSelected: (_) {
-                                    HapticFeedback.selectionClick();
-                                    athkar.setTasbihTarget(t);
-                                  },
-                                ),
-                              );
-                            })),
-                            const Spacer(),
-                            IconButton(
-                              tooltip: isAr ? 'تصفير' : 'Reset',
-                              visualDensity: VisualDensity.compact,
-                              onPressed: () {
-                                HapticFeedback.mediumImpact();
-                                athkar.resetTasbih();
+                              selected: selected,
+                              selectedColor: isDark
+                                  ? AppColors.goldLight
+                                  : AppColors.deepForestOlive,
+                              backgroundColor: isDark
+                                  ? AppColors.nightSurface
+                                  : AppColors.softCardTint,
+                              side: const BorderSide(
+                                color: AppColors.goldHairline,
+                                width: 0.65,
+                              ),
+                              onSelected: (_) {
+                                HapticFeedback.selectionClick();
+                                athkar.setTasbihTarget(t);
                               },
-                              icon: Icon(
-                                Icons.refresh_rounded,
-                                color: accentGold,
-                                size: 21,
+                            ),
+                          );
+                        })),
+                        const Spacer(),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              isAr ? 'اليوم' : 'Today',
+                              style: TextStyle(fontSize: 9.5, color: mutedColor),
+                            ),
+                            Text(
+                              ArabicUtils.formatInt(
+                                athkar.tasbihTotalToday,
+                                arabic: isAr,
+                              ),
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w800,
+                                color: titleColor,
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          isAr
-                              ? 'إجمالي تسبيحات اليوم: ${ArabicUtils.formatInt(athkar.tasbihTotalToday)}'
-                              : 'Today\'s total: ${athkar.tasbihTotalToday}',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: mutedColor,
+                        const SizedBox(width: 6),
+                        IconButton(
+                          tooltip: isAr ? 'تصفير' : 'Reset',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () {
+                            HapticFeedback.mediumImpact();
+                            athkar.resetTasbih();
+                          },
+                          icon: Icon(
+                            Icons.refresh_rounded,
+                            color: accentGold,
+                            size: 20,
                           ),
                         ),
                       ],
@@ -750,119 +661,198 @@ class _TasbihScreenState extends State<TasbihScreen>
   }
 }
 
-class _MisbahaStrandPainter extends CustomPainter {
-  final _SakinaBeadStyle style;
+class _CounterRingPainter extends CustomPainter {
+  final double progress;
+  final Color trackColor;
+  final Color progressColor;
+
+  const _CounterRingPainter({
+    required this.progress,
+    required this.trackColor,
+    required this.progressColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.width / 2 - 6;
+
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = trackColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4.5,
+    );
+
+    final sweep = 2 * math.pi * progress.clamp(0.0, 1.0);
+    if (sweep > 0.01) {
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: radius),
+        -math.pi / 2,
+        sweep,
+        false,
+        Paint()
+          ..color = progressColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 5.0
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _CounterRingPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.trackColor != trackColor ||
+      oldDelegate.progressColor != progressColor;
+}
+
+/// Smooth arc-length parameterized Misbaha painter guaranteeing exact pixel
+/// spacing between beads so they NEVER overlap or squish at any screen size.
+class _TasbihArcPainter extends CustomPainter {
+  final _BeadStyle style;
   final bool isDark;
+  final bool isRtl;
   final int count;
   final double slideProgress;
-  final double collisionBounce;
+  final double settleBounce;
   final double ripple;
-  final double ringProgress;
   final double celebration;
 
-  const _MisbahaStrandPainter({
+  const _TasbihArcPainter({
     required this.style,
     required this.isDark,
+    required this.isRtl,
     required this.count,
     required this.slideProgress,
-    required this.collisionBounce,
+    required this.settleBounce,
     required this.ripple,
-    required this.ringProgress,
     required this.celebration,
   });
 
-  /// Graceful diagonal-arched cord path resembling Fathakironi's Misbaha.
-  Offset _pointOnCord(Size size, double t) {
-    final p0 = Offset(size.width * 0.62, 10);
-    final p1 = Offset(size.width * 0.44, size.height * 0.34);
-    final p2 = Offset(size.width * 0.56, size.height * 0.66);
-    final p3 = Offset(size.width * 0.38, size.height - 46);
-    final u = 1.0 - t;
-    return p0 * (u * u * u) +
-        p1 * (3 * u * u * t) +
-        p2 * (3 * u * t * t) +
-        p3 * (t * t * t);
+  List<({Offset pt, double dist})> _buildArcTable(Size size) {
+    // Graceful vertical arc placed cleanly along one side so the counter sits in open space
+    final baseX = isRtl ? size.width * 0.25 : size.width * 0.75;
+    final curveBow = isRtl ? size.width * 0.09 : -size.width * 0.09;
+
+    final p0 = Offset(baseX + curveBow * 0.4, 8);
+    final p1 = Offset(baseX - curveBow, size.height * 0.34);
+    final p2 = Offset(baseX + curveBow * 0.85, size.height * 0.68);
+    final p3 = Offset(baseX - curveBow * 0.25, size.height - 46);
+
+    const steps = 120;
+    final table = <({Offset pt, double dist})>[];
+    double acc = 0;
+    Offset? prev;
+    for (var i = 0; i <= steps; i++) {
+      final t = i / steps;
+      final u = 1.0 - t;
+      final pt = p0 * (u * u * u) +
+          p1 * (3 * u * u * t) +
+          p2 * (3 * u * t * t) +
+          p3 * (t * t * t);
+      if (prev != null) {
+        acc += (pt - prev).distance;
+      }
+      table.add((pt: pt, dist: acc));
+      prev = pt;
+    }
+    return table;
   }
 
-  double _tangentAngle(Size size, double t) {
-    final a = _pointOnCord(size, (t - 0.01).clamp(0.0, 1.0));
-    final b = _pointOnCord(size, (t + 0.01).clamp(0.0, 1.0));
-    return math.atan2(b.dy - a.dy, b.dx - a.dx);
+  ({Offset pt, double angle}) _sampleAtDist(
+    List<({Offset pt, double dist})> table,
+    double targetDist,
+  ) {
+    final total = table.last.dist;
+    final clamped = targetDist.clamp(0.0, total);
+    var idx = 0;
+    while (idx < table.length - 2 && table[idx + 1].dist < clamped) {
+      idx++;
+    }
+    final a = table[idx];
+    final b = table[idx + 1];
+    final span = (b.dist - a.dist);
+    final f = span > 0.0001 ? (clamped - a.dist) / span : 0.0;
+    final pt = Offset.lerp(a.pt, b.pt, f)!;
+    final angle = math.atan2(b.pt.dy - a.pt.dy, b.pt.dx - a.pt.dx);
+    return (pt: pt, angle: angle);
   }
 
   @override
   void paint(Canvas canvas, Size size) {
-    final gapCenter = _pointOnCord(size, 0.52);
-    final beadR = (math.min(size.width, size.height) * 0.088).clamp(23.0, 30.0);
+    if (size.height < 120) return;
 
-    // Subtle progress ring around the central sliding zone
-    canvas.drawCircle(
-      gapCenter,
-      beadR + 18,
-      Paint()
-        ..color = (isDark ? AppColors.goldLight : AppColors.sandWarmGold)
-            .withValues(alpha: isDark ? 0.14 : 0.18)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0,
-    );
-    canvas.drawArc(
-      Rect.fromCircle(center: gapCenter, radius: beadR + 18),
-      -math.pi / 2,
-      2 * math.pi * ringProgress.clamp(0.0, 1.0),
-      false,
-      Paint()
-        ..color = isDark ? AppColors.goldLight : AppColors.sandWarmGold
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.8
-        ..strokeCap = StrokeCap.round,
-    );
+    final table = _buildArcTable(size);
+    final totalLen = table.last.dist;
 
-    // Champagne-gold ripple ring on each Tasbih tap/swipe
+    // Guaranteed non-overlapping bead radius sized from vertical arc length
+    final beadR = (size.height * 0.056).clamp(16.0, 24.0);
+    final pitch = beadR * 2.48; // Always >= 2.48R center-to-center => crisp breathing room!
+    final centerDist = totalLen * 0.50;
+
+    // Exact pixel positions for 3 upper waiting beads + generous center gap + 3 lower counted beads
+    final gapHalf = beadR * 1.95;
+    final upperDists = [
+      centerDist - gapHalf - pitch * 2,
+      centerDist - gapHalf - pitch,
+      centerDist - gapHalf,
+    ];
+    final lowerDists = [
+      centerDist + gapHalf,
+      centerDist + gapHalf + pitch,
+      centerDist + gapHalf + pitch * 2,
+    ];
+    final slideSpan = gapHalf * 2; // Exact distance leading bead crosses from upper to lower!
+
+    final gapSample = _sampleAtDist(table, centerDist);
+
+    // Subtle champagne-gold ripple at the open sliding gap
     if (ripple > 0.01 && ripple < 0.99) {
-      final rr = beadR + 14 + ripple * 46;
       canvas.drawCircle(
-        gapCenter,
-        rr,
+        gapSample.pt,
+        beadR * 0.9 + ripple * beadR * 2.1,
         Paint()
           ..color = (isDark ? AppColors.goldLight : AppColors.sandWarmGold)
-              .withValues(alpha: (1.0 - ripple) * 0.48)
+              .withValues(alpha: (1.0 - ripple) * 0.42)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.4,
+          ..strokeWidth = 2.0,
       );
     }
 
-    // Celebratory champagne-gold sparkle burst on round completion
+    // Round-completion champagne-gold burst
     if (celebration > 0.01 && celebration < 0.99) {
-      final burstR = 42 + celebration * 112;
+      final burstR = beadR + celebration * beadR * 4.2;
       final fade = (1.0 - celebration).clamp(0.0, 1.0);
-      final burstColor = isDark ? AppColors.goldLight : AppColors.mutedChampagneGold;
+      final col = isDark ? AppColors.goldLight : AppColors.mutedChampagneGold;
       canvas.drawCircle(
-        gapCenter,
+        gapSample.pt,
         burstR,
         Paint()
-          ..color = burstColor.withValues(alpha: fade * 0.55)
+          ..color = col.withValues(alpha: fade * 0.45)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.6,
+          ..strokeWidth = 2.2,
       );
-      for (var i = 0; i < 14; i++) {
-        final angle = (i / 14.0) * 2 * math.pi + celebration * 0.45;
+      for (var i = 0; i < 10; i++) {
+        final a = (i / 10.0) * 2 * math.pi + celebration * 0.4;
         final pos = Offset(
-          gapCenter.dx + math.cos(angle) * burstR,
-          gapCenter.dy + math.sin(angle) * burstR,
+          gapSample.pt.dx + math.cos(a) * burstR,
+          gapSample.pt.dy + math.sin(a) * burstR,
         );
         canvas.drawCircle(
           pos,
-          4.0 * fade + 1.0,
-          Paint()..color = burstColor.withValues(alpha: fade * 0.95),
+          3.4 * fade + 1.0,
+          Paint()..color = col.withValues(alpha: fade * 0.9),
         );
       }
     }
 
-    // Braided silk cord shadow & highlight
+    // Draw braided silk cord
     final cordPath = Path();
-    const samples = 64;
-    for (var i = 0; i <= samples; i++) {
-      final pt = _pointOnCord(size, i / samples);
+    for (var i = 0; i < table.length; i++) {
+      final pt = table[i].pt;
       if (i == 0) {
         cordPath.moveTo(pt.dx, pt.dy);
       } else {
@@ -870,58 +860,54 @@ class _MisbahaStrandPainter extends CustomPainter {
       }
     }
     canvas.drawPath(
-      cordPath.shift(const Offset(3, 5)),
+      cordPath.shift(const Offset(2.5, 4)),
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 6.2
+        ..strokeWidth = 5.0
         ..strokeCap = StrokeCap.round
-        ..color = Colors.black.withValues(alpha: isDark ? 0.35 : 0.16),
+        ..color = Colors.black.withValues(alpha: isDark ? 0.32 : 0.14),
     );
     canvas.drawPath(
       cordPath,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 4.2
+        ..strokeWidth = 3.6
         ..strokeCap = StrokeCap.round
         ..color = style.cord,
     );
 
-    // Ornate bottom tassel & top Imam head bead
-    _drawTassel(canvas, _pointOnCord(size, 0.965));
-    _drawImamBead(canvas, _pointOnCord(size, 0.03), beadR * 0.78, _tangentAngle(size, 0.03));
+    // Tassel cleanly below last bead
+    final endSample = _sampleAtDist(table, totalLen);
+    _drawTassel(canvas, endSample.pt);
 
-    // Upper waiting stack (3 beads above the gap; the bottom one glides down on tap/swipe)
-    const upperBase = [0.13, 0.255, 0.38];
-    for (var i = 0; i < upperBase.length; i++) {
-      final beadNumber = count + (upperBase.length - i);
-      final isLeading = i == upperBase.length - 1;
-      final shift = isLeading ? slideProgress * 0.24 : slideProgress * 0.125;
-      final t = (upperBase[i] + shift).clamp(0.06, 0.635);
-      final pos = _pointOnCord(size, t);
-      final angle = _tangentAngle(size, t);
+    // Upper waiting beads (leading bead slides across exact gapSpan; trailing ones advance 1 pitch)
+    for (var i = 0; i < upperDists.length; i++) {
+      final isLeading = i == upperDists.length - 1;
+      final d = upperDists[i] + slideProgress * (isLeading ? slideSpan : pitch);
+      if (d < beadR * 0.6) continue;
+      final s = _sampleAtDist(table, d);
+      final beadNumber = count + (upperDists.length - i);
       final isSpacer = beadNumber > 0 && beadNumber % 11 == 0;
       if (isSpacer) {
-        _drawSpacerBead(canvas, pos, beadR * 0.72, angle);
+        _drawSpacerBead(canvas, s.pt, beadR * 0.68, s.angle);
       } else {
-        _drawGlossyBead(canvas, pos, beadR, angle, highlightRing: isLeading);
+        _drawGlossyBead(canvas, s.pt, beadR, s.angle, active: isLeading);
       }
     }
 
-    // Lower counted stack (3 beads below the gap; top one performs collision micro-bounce)
-    const lowerBase = [0.635, 0.755, 0.875];
-    for (var i = 0; i < lowerBase.length; i++) {
+    // Lower counted beads (glide down 1 pitch smoothly; top bead gently settles on collision)
+    for (var i = 0; i < lowerDists.length; i++) {
       final beadNumber = count - i;
       if (beadNumber <= 0 && i > 1) continue;
-      final bounceShift = i == 0 ? collisionBounce * 0.022 : collisionBounce * 0.01;
-      final t = (lowerBase[i] + slideProgress * 0.115 + bounceShift)
-          .clamp(0.62, 0.95);
-      final pos = _pointOnCord(size, t);
-      final angle = _tangentAngle(size, t);
+      final settleOffset = i == 0 ? settleBounce * 4.5 : settleBounce * 2.0;
+      final d = lowerDists[i] + slideProgress * pitch + settleOffset;
+      if (d > totalLen - beadR * 1.1) continue;
+      final s = _sampleAtDist(table, d);
       final isSpacer = beadNumber > 0 && beadNumber % 11 == 0;
       if (isSpacer) {
-        _drawSpacerBead(canvas, pos, beadR * 0.72, angle);
+        _drawSpacerBead(canvas, s.pt, beadR * 0.68, s.angle);
       } else {
-        _drawGlossyBead(canvas, pos, beadR, angle, highlightRing: false);
+        _drawGlossyBead(canvas, s.pt, beadR, s.angle, active: false);
       }
     }
   }
@@ -931,34 +917,34 @@ class _MisbahaStrandPainter extends CustomPainter {
     Offset center,
     double radius,
     double tangentAngle, {
-    required bool highlightRing,
+    required bool active,
   }) {
-    // Realistic soft drop shadow
+    // Soft ground shadow
     canvas.drawCircle(
-      center.translate(4, 8),
+      center.translate(3.5, 6.5),
       radius * 0.94,
       Paint()
-        ..color = Colors.black.withValues(alpha: isDark ? 0.45 : 0.22)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
+        ..color = Colors.black.withValues(alpha: isDark ? 0.42 : 0.20)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6.5),
     );
 
-    // Metallic gold collar caps where the cord enters and exits the bead
+    // Metallic collar caps along cord axis
     final collarDist = radius * 0.88;
     for (final sign in const [-1.0, 1.0]) {
-      final capCenter = Offset(
+      final capPos = Offset(
         center.dx + math.cos(tangentAngle) * collarDist * sign,
         center.dy + math.sin(tangentAngle) * collarDist * sign,
       );
       canvas.save();
-      canvas.translate(capCenter.dx, capCenter.dy);
+      canvas.translate(capPos.dx, capPos.dy);
       canvas.rotate(tangentAngle + math.pi / 2);
-      final capRect = Rect.fromCenter(
+      final rect = Rect.fromCenter(
         center: Offset.zero,
-        width: radius * 0.56,
-        height: radius * 0.22,
+        width: radius * 0.54,
+        height: radius * 0.20,
       );
       canvas.drawRRect(
-        RRect.fromRectAndRadius(capRect, const Radius.circular(4)),
+        RRect.fromRectAndRadius(rect, const Radius.circular(4)),
         Paint()
           ..shader = LinearGradient(
             colors: [
@@ -968,24 +954,24 @@ class _MisbahaStrandPainter extends CustomPainter {
               style.spacer,
               style.spacerDeep,
             ],
-          ).createShader(capRect),
+          ).createShader(rect),
       );
       canvas.restore();
     }
 
-    // Active leading bead subtle golden aura
-    if (highlightRing) {
+    // Leading bead soft glow
+    if (active) {
       canvas.drawCircle(
         center,
         radius * 1.18,
         Paint()
           ..color = (isDark ? AppColors.goldLight : AppColors.sandWarmGold)
-              .withValues(alpha: 0.24)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9),
+              .withValues(alpha: 0.22)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
       );
     }
 
-    // Main 3D spherical bead shading
+    // 3D sphere shading
     canvas.drawCircle(
       center,
       radius,
@@ -998,26 +984,16 @@ class _MisbahaStrandPainter extends CustomPainter {
         ).createShader(Rect.fromCircle(center: center, radius: radius)),
     );
 
-    // Subtle metallic rim
-    canvas.drawCircle(
-      center,
-      radius - 0.5,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = highlightRing ? 1.5 : 0.9
-        ..color = style.spacer.withValues(alpha: highlightRing ? 0.72 : 0.30),
-    );
-
-    // Primary glossy specular highlight
+    // Crisp specular reflection
     canvas.drawOval(
       Rect.fromCenter(
-        center: center.translate(-radius * 0.32, -radius * 0.35),
-        width: radius * 0.48,
-        height: radius * 0.28,
+        center: center.translate(-radius * 0.30, -radius * 0.34),
+        width: radius * 0.46,
+        height: radius * 0.26,
       ),
       Paint()
         ..color = Colors.white.withValues(alpha: 0.65)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.2),
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.1),
     );
   }
 
@@ -1028,65 +1004,24 @@ class _MisbahaStrandPainter extends CustomPainter {
     double tangentAngle,
   ) {
     canvas.drawCircle(
-      center.translate(3, 6),
+      center.translate(2.5, 5),
       radius,
       Paint()
-        ..color = Colors.black.withValues(alpha: isDark ? 0.42 : 0.20)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
-    );
-    canvas.save();
-    canvas.translate(center.dx, center.dy);
-    canvas.rotate(tangentAngle + math.pi / 2);
-    final rect = Rect.fromCenter(
-      center: Offset.zero,
-      width: radius * 2.1,
-      height: radius * 1.15,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(rect, Radius.circular(radius * 0.55)),
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: [
-            style.spacerDeep,
-            style.spacer,
-            Colors.white.withValues(alpha: 0.9),
-            style.spacer,
-            style.spacerDeep,
-          ],
-        ).createShader(rect),
-    );
-    canvas.restore();
-  }
-
-  void _drawImamBead(
-    Canvas canvas,
-    Offset center,
-    double size,
-    double tangentAngle,
-  ) {
-    canvas.save();
-    canvas.translate(center.dx, center.dy);
-    canvas.rotate(tangentAngle + math.pi / 2);
-    final rect = Rect.fromCenter(
-      center: Offset.zero,
-      width: size * 0.95,
-      height: size * 1.45,
-    );
-    final rr = RRect.fromRectAndRadius(rect, Radius.circular(size * 0.48));
-    canvas.drawRRect(
-      rr.shift(const Offset(3, 4)),
-      Paint()
-        ..color = Colors.black.withValues(alpha: isDark ? 0.4 : 0.18)
+        ..color = Colors.black.withValues(alpha: isDark ? 0.38 : 0.18)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
     );
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(tangentAngle + math.pi / 2);
+    final rect = Rect.fromCenter(
+      center: Offset.zero,
+      width: radius * 2.0,
+      height: radius * 1.1,
+    );
     canvas.drawRRect(
-      rr,
+      RRect.fromRectAndRadius(rect, Radius.circular(radius * 0.5)),
       Paint()
         ..shader = LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
           colors: [
             style.spacerDeep,
             style.spacer,
@@ -1100,30 +1035,30 @@ class _MisbahaStrandPainter extends CustomPainter {
   }
 
   void _drawTassel(Canvas canvas, Offset top) {
-    canvas.drawCircle(top, 6.5, Paint()..color = style.spacer);
-    for (var i = -5; i <= 5; i++) {
-      final spread = i * 2.8;
-      final end = Offset(top.dx + spread, top.dy + 34 - i.abs() * 1.2);
+    canvas.drawCircle(top, 5.5, Paint()..color = style.spacer);
+    for (var i = -4; i <= 4; i++) {
+      final spread = i * 2.5;
+      final end = Offset(top.dx + spread, top.dy + 28 - i.abs() * 1.2);
       canvas.drawLine(
         top,
         end,
         Paint()
           ..color = style.cord.withValues(alpha: 0.88 - i.abs() * 0.05)
-          ..strokeWidth = 1.9
+          ..strokeWidth = 1.8
           ..strokeCap = StrokeCap.round,
       );
     }
   }
 
   @override
-  bool shouldRepaint(covariant _MisbahaStrandPainter oldDelegate) {
+  bool shouldRepaint(covariant _TasbihArcPainter oldDelegate) {
     return oldDelegate.style.id != style.id ||
         oldDelegate.isDark != isDark ||
+        oldDelegate.isRtl != isRtl ||
         oldDelegate.count != count ||
         oldDelegate.slideProgress != slideProgress ||
-        oldDelegate.collisionBounce != collisionBounce ||
+        oldDelegate.settleBounce != settleBounce ||
         oldDelegate.ripple != ripple ||
-        oldDelegate.ringProgress != ringProgress ||
         oldDelegate.celebration != celebration;
   }
 }

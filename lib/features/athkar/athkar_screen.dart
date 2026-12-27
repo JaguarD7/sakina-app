@@ -241,7 +241,7 @@ class AthkarScreen extends StatelessWidget {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      isAr ? 'المسبحة الإلكترونية' : 'Digital Tasbih',
+                      isAr ? 'التسبيح' : 'Tasbih',
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w800,

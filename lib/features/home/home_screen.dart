@@ -230,8 +230,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final cards = <Widget>[
       _VisualJourneyCard(
         imagePath: 'assets/images/card_misbaha.jpg',
-        title: isAr ? 'المسبحة الحقيقية' : 'Live Misbaha',
-        subtitle: isAr ? 'اسحب الخرزات للتسبيح' : 'Slide beads to count',
+        title: isAr ? 'التسبيح' : 'Tasbih',
+        subtitle: isAr ? 'سبّح الله واذكره' : 'Remember & glorify Allah',
         badge: isAr
             ? '${ArabicUtils.formatInt(athkar.tasbihTotalToday)} تسبيحة'
             : '${athkar.tasbihTotalToday} today',
