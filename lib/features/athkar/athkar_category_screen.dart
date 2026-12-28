@@ -1,11 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/arabic_utils.dart';
 import '../../core/widgets/arabesque_painter.dart';
+import '../../core/widgets/share_card_sheet.dart';
 import '../../data/models/athkar_models.dart';
 import '../../data/repositories/athkar_repository.dart';
 import '../../providers/athkar_provider.dart';
@@ -181,11 +181,11 @@ class _AthkarCategoryScreenState extends State<AthkarCategoryScreen> {
                             IconButton(
                               visualDensity: VisualDensity.compact,
                               onPressed: () {
-                                SharePlus.instance.share(
-                                  ShareParams(
-                                    text:
-                                        '${item.arabicText}\n\n[${item.reference}]\nتطبيق سَكِينَة',
-                                  ),
+                                ShareCardSheet.show(
+                                  context,
+                                  badge: widget.category.title(isArabic: isAr),
+                                  text: item.arabicText,
+                                  subtitle: item.reference,
                                 );
                               },
                               icon: Icon(

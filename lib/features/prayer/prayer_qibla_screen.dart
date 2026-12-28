@@ -6,11 +6,13 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/arabic_utils.dart';
 import '../../core/widgets/arabesque_painter.dart';
 import '../../data/models/prayer_models.dart';
+import '../../data/models/spiritual_models.dart';
 import '../../providers/adhan_audio_provider.dart';
 import '../../providers/mosque_provider.dart';
 import '../../providers/prayer_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../mosque/mosque_silent_screen.dart';
+import '../spiritual/occasions_nafilah_screen.dart';
 import 'muezzin_picker_screen.dart';
 import 'qibla_compass_widget.dart';
 
@@ -485,6 +487,73 @@ class PrayerQiblaScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 2),
+                    Icon(Icons.chevron_right_rounded, color: mutedColor),
+                  ],
+                ),
+              );
+            },
+          ),
+
+          const SizedBox(height: 12),
+
+          // Nafilah Times, Ramadan & Islamic Occasions Entry Card
+          Builder(
+            builder: (context) {
+              final nafilah = SpiritualTimeCalculator.compute(prayer.schedule);
+              return SakinaCard(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                borderRadius: 18,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const OccasionsNafilahScreen(),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: AppColors.softGoldTint,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        Icons.nights_stay_rounded,
+                        color: titleColor,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            isAr
+                                ? 'أوقات النوافل والمناسبات'
+                                : 'Nafilah & Occasions',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: isDark
+                                  ? AppColors.nightText
+                                  : AppColors.deepForestOlive,
+                            ),
+                          ),
+                          Text(
+                            isAr
+                                ? 'الضحى: ${ArabicUtils.formatTime(nafilah.duhaStart, isArabic: true)} • الثلث الأخير: ${ArabicUtils.formatTime(nafilah.lastThirdStart, isArabic: true)}'
+                                : 'Duha: ${ArabicUtils.formatTime(nafilah.duhaStart, isArabic: false)} • Last 3rd: ${ArabicUtils.formatTime(nafilah.lastThirdStart, isArabic: false)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 11.5, color: mutedColor),
+                          ),
+                        ],
+                      ),
+                    ),
                     Icon(Icons.chevron_right_rounded, color: mutedColor),
                   ],
                 ),

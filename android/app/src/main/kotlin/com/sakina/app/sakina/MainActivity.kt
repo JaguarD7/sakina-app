@@ -2,6 +2,7 @@ package com.sakina.app.sakina
 
 import android.os.Bundle
 import com.sakina.app.sakina.compass.CompassSensorHandler
+import com.sakina.app.sakina.media.QuranMediaHandler
 import com.sakina.app.sakina.mosque.MosqueSilentHandler
 import com.sakina.app.sakina.updater.AppUpdaterHandler
 import com.sakina.app.sakina.widgets.WidgetRefreshWorker
@@ -34,5 +35,9 @@ class MainActivity : FlutterActivity() {
         // Automatic mosque detection & DND / silent mode controller
         MethodChannel(messenger, MosqueSilentHandler.CHANNEL)
             .setMethodCallHandler(MosqueSilentHandler(applicationContext))
+
+        // Background Quran lock-screen media controller
+        val mediaChannel = MethodChannel(messenger, QuranMediaHandler.CHANNEL)
+        mediaChannel.setMethodCallHandler(QuranMediaHandler(applicationContext, mediaChannel))
     }
 }

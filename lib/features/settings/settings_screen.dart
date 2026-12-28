@@ -8,6 +8,7 @@ import '../../core/utils/arabic_utils.dart';
 import '../../core/widgets/arabesque_painter.dart';
 import '../../data/models/prayer_models.dart';
 import '../../data/models/quran_models.dart';
+import '../../data/models/spiritual_models.dart';
 import '../../providers/adhan_audio_provider.dart';
 import '../../providers/athkar_provider.dart';
 import '../../providers/mosque_provider.dart';
@@ -19,6 +20,13 @@ import '../../services/notification_service.dart';
 import '../mosque/mosque_silent_screen.dart';
 import '../prayer/muezzin_picker_screen.dart';
 import '../quran/qari_picker_screen.dart';
+import '../spiritual/khatmah_screen.dart';
+import '../spiritual/names_of_allah_screen.dart';
+import '../spiritual/occasions_nafilah_screen.dart';
+import '../spiritual/offline_quran_audio_screen.dart';
+import '../spiritual/prayer_tracker_screen.dart';
+import '../spiritual/ruqyah_screen.dart';
+import '../spiritual/zakat_calculator_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -929,6 +937,141 @@ class SettingsScreen extends StatelessWidget {
                     ),
                   ),
                 ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 18),
+
+          // Seasonal & Sunnah Reminders
+          _SettingsHeader(
+            isAr ? 'تذكيرات السنن والمواسم' : 'Sunnah & Seasonal Reminders',
+          ),
+          const SizedBox(height: 8),
+          Builder(
+            builder: (context) {
+              Future<void> syncSpiritual() async {
+                final nafilah = SpiritualTimeCalculator.compute(prayer.schedule);
+                await context
+                    .read<NotificationService>()
+                    .scheduleSpiritualReminders(
+                      fridayKahf: settings.fridayKahfReminder,
+                      nightlyMulk: settings.nightlyMulkReminder,
+                      lastThird: settings.lastThirdReminder,
+                      monThuFasting: settings.monThuFastingReminder,
+                      lastThirdTime: nafilah.lastThirdStart,
+                      isArabic: isAr,
+                    );
+              }
+
+              return SakinaCard(
+                padding: const EdgeInsets.all(6),
+                child: Column(
+                  children: [
+                    SwitchListTile(
+                      title: Text(
+                        isAr ? 'سورة الكهف يوم الجمعة' : 'Surah Al-Kahf (Friday)',
+                        style: TextStyle(fontWeight: FontWeight.w600, color: textColor),
+                      ),
+                      subtitle: Text(
+                        isAr ? 'كل جمعة الساعة ٩:٠٠ صباحاً' : 'Fridays at 9:00 AM',
+                        style: TextStyle(fontSize: 11.5, color: mutedColor),
+                      ),
+                      activeThumbColor: AppColors.goldLight,
+                      value: settings.fridayKahfReminder,
+                      onChanged: (v) async {
+                        await settings.setFridayKahfReminder(v);
+                        await syncSpiritual();
+                      },
+                    ),
+                    const Divider(indent: 16, endIndent: 16),
+                    SwitchListTile(
+                      title: Text(
+                        isAr ? 'سورة الملك قبل النوم' : 'Surah Al-Mulk (Nightly)',
+                        style: TextStyle(fontWeight: FontWeight.w600, color: textColor),
+                      ),
+                      subtitle: Text(
+                        isAr ? 'يومياً الساعة ١٠:٠٠ مساءً' : 'Daily at 10:00 PM',
+                        style: TextStyle(fontSize: 11.5, color: mutedColor),
+                      ),
+                      activeThumbColor: AppColors.goldLight,
+                      value: settings.nightlyMulkReminder,
+                      onChanged: (v) async {
+                        await settings.setNightlyMulkReminder(v);
+                        await syncSpiritual();
+                      },
+                    ),
+                    const Divider(indent: 16, endIndent: 16),
+                    SwitchListTile(
+                      title: Text(
+                        isAr ? 'الثلث الأخير من الليل والوتر' : 'Last Third of Night & Witr',
+                        style: TextStyle(fontWeight: FontWeight.w600, color: textColor),
+                      ),
+                      subtitle: Text(
+                        isAr
+                            ? 'يُحسب تلقائياً حسب موقعك'
+                            : 'Calculated automatically for your city',
+                        style: TextStyle(fontSize: 11.5, color: mutedColor),
+                      ),
+                      activeThumbColor: AppColors.goldLight,
+                      value: settings.lastThirdReminder,
+                      onChanged: (v) async {
+                        await settings.setLastThirdReminder(v);
+                        await syncSpiritual();
+                      },
+                    ),
+                    const Divider(indent: 16, endIndent: 16),
+                    SwitchListTile(
+                      title: Text(
+                        isAr ? 'صيام الإثنين والخميس' : 'Monday & Thursday Fasting',
+                        style: TextStyle(fontWeight: FontWeight.w600, color: textColor),
+                      ),
+                      subtitle: Text(
+                        isAr ? 'تذكير مساء الأحد والأربعاء' : 'Sunday & Wednesday evenings',
+                        style: TextStyle(fontSize: 11.5, color: mutedColor),
+                      ),
+                      activeThumbColor: AppColors.goldLight,
+                      value: settings.monThuFastingReminder,
+                      onChanged: (v) async {
+                        await settings.setMonThuFastingReminder(v);
+                        await syncSpiritual();
+                      },
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+
+          const SizedBox(height: 18),
+
+          // Sakina Tools Quick Access
+          _SettingsHeader(isAr ? 'أدوات سكينة' : 'Sakina Tools'),
+          const SizedBox(height: 8),
+          SakinaCard(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Column(
+              children: [
+                for (final item in <({IconData icon, String ar, String en, Widget screen})>[
+                  (icon: Icons.bookmark_added_outlined, ar: 'خطّة ختمة القرآن', en: 'Khatmah Planner', screen: const KhatmahScreen()),
+                  (icon: Icons.fact_check_outlined, ar: 'متتبع الصلوات والسنن', en: 'Prayer & Sunnah Tracker', screen: const PrayerTrackerScreen()),
+                  (icon: Icons.nights_stay_outlined, ar: 'أوقات النوافل والمناسبات', en: 'Nafilah & Occasions', screen: const OccasionsNafilahScreen()),
+                  (icon: Icons.auto_awesome_rounded, ar: 'أسماء الله الحسنى', en: '99 Names of Allah', screen: const NamesOfAllahScreen()),
+                  (icon: Icons.shield_outlined, ar: 'الرقية الشرعية', en: 'Ruqyah', screen: const RuqyahScreen()),
+                  (icon: Icons.calculate_outlined, ar: 'حاسبة الزكاة', en: 'Zakat Calculator', screen: const ZakatCalculatorScreen()),
+                  (icon: Icons.download_for_offline_outlined, ar: 'التلاوات بدون إنترنت', en: 'Offline Recitations', screen: const OfflineQuranAudioScreen()),
+                ])
+                  ListTile(
+                    leading: Icon(item.icon, color: titleColor),
+                    title: Text(
+                      isAr ? item.ar : item.en,
+                      style: TextStyle(fontWeight: FontWeight.w700, color: textColor),
+                    ),
+                    trailing: Icon(Icons.chevron_right_rounded, color: mutedColor),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(builder: (_) => item.screen),
+                    ),
+                  ),
               ],
             ),
           ),

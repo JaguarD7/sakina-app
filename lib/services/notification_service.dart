@@ -12,11 +12,14 @@ class NotificationService {
   static const String channelTakbeer = 'sakina_takbeer_v3';
   static const String channelAlert = 'sakina_alert';
   static const String channelAthkarHourly = 'sakina_athkar_hourly_v1';
+  static const String channelSpiritualReminders = 'sakina_spiritual_reminders_v1';
 
   static const int _prayerIdBase = 100;
   static const int _prayerIdEnd = 110;
   static const int _athkarIdBase = 200;
   static const int _athkarIdEnd = 224;
+  static const int _spiritualIdBase = 300;
+  static const int _spiritualIdEnd = 310;
   static const int _testAthkarId = 998;
   static const int _testAdhanId = 999;
 
@@ -168,6 +171,18 @@ class NotificationService {
           ),
         );
         _createdChannels.add(channelAthkarHourly);
+
+        await android.createNotificationChannel(
+          const AndroidNotificationChannel(
+            channelSpiritualReminders,
+            'تذكيرات السنن والمناسبات',
+            description: 'سورة الكهف والملك والثلث الأخير وصيام الإثنين والخميس',
+            importance: Importance.high,
+            playSound: true,
+            enableVibration: true,
+          ),
+        );
+        _createdChannels.add(channelSpiritualReminders);
 
         await _ensureAdhanChannel(
           MuezzinVoice.byId(MuezzinVoice.defaultMainId),
@@ -436,6 +451,143 @@ class NotificationService {
           scheduledDate: tzTime,
           details: _athkarDetails(body: body),
         );
+      }
+    } catch (_) {}
+  }
+
+  NotificationDetails _spiritualDetails({required String body}) {
+    return NotificationDetails(
+      android: AndroidNotificationDetails(
+        channelSpiritualReminders,
+        'تذكيرات السنن والمناسبات',
+        channelDescription: body,
+        importance: Importance.high,
+        priority: Priority.high,
+        playSound: true,
+        enableVibration: true,
+        styleInformation: BigTextStyleInformation(body),
+      ),
+      iOS: const DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: true,
+      ),
+    );
+  }
+
+  tz.TZDateTime _nextWeekdayTime(int weekday, int hour, int minute) {
+    final now = DateTime.now();
+    var scheduled = DateTime(now.year, now.month, now.day, hour, minute);
+    while (scheduled.weekday != weekday || !scheduled.isAfter(now)) {
+      scheduled = scheduled.add(const Duration(days: 1));
+    }
+    return tz.TZDateTime.from(scheduled, tz.local);
+  }
+
+  /// Schedules Sunnah & seasonal reminders using IDs `300..309` without
+  /// touching prayer alerts (`100..109`) or hourly Athkar (`200..223`).
+  Future<void> scheduleSpiritualReminders({
+    required bool fridayKahf,
+    required bool nightlyMulk,
+    required bool lastThird,
+    required bool monThuFasting,
+    required DateTime lastThirdTime,
+    required bool isArabic,
+  }) async {
+    if (!_initialized) {
+      await init();
+    }
+    if (!_initialized || kIsWeb) return;
+    try {
+      for (var id = _spiritualIdBase; id < _spiritualIdEnd; id++) {
+        await _plugin.cancel(id: id);
+      }
+      final now = DateTime.now();
+
+      if (fridayKahf) {
+        final body = isArabic
+            ? 'لا تنسَ قراءة سورة الكهف والإكثار من الصلاة على النبي ﷺ'
+            : 'Read Surah Al-Kahf and send blessings upon the Prophet ﷺ';
+        try {
+          await _plugin.zonedSchedule(
+            id: 300,
+            title: isArabic ? 'جمعة مباركة • سورة الكهف' : 'Blessed Friday • Al-Kahf',
+            body: body,
+            scheduledDate: _nextWeekdayTime(DateTime.friday, 9, 0),
+            notificationDetails: _spiritualDetails(body: body),
+            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+            matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+          );
+        } catch (_) {}
+      }
+
+      if (nightlyMulk) {
+        var scheduled = DateTime(now.year, now.month, now.day, 22, 0);
+        if (!scheduled.isAfter(now)) {
+          scheduled = scheduled.add(const Duration(days: 1));
+        }
+        final body = isArabic
+            ? 'قراءة سورة الملك قبل النوم تُنجي صاحبها بإذن الله'
+            : 'Reciting Surah Al-Mulk before sleep is a blessed nightly Sunnah';
+        await _zonedScheduleSafe(
+          id: 301,
+          title: isArabic ? 'ورد قبل النوم • سورة الملك' : 'Nightly Sunnah • Al-Mulk',
+          body: body,
+          scheduledDate: tz.TZDateTime.from(scheduled, tz.local),
+          details: _spiritualDetails(body: body),
+        );
+      }
+
+      if (lastThird) {
+        var scheduled = DateTime(
+          now.year,
+          now.month,
+          now.day,
+          lastThirdTime.hour,
+          lastThirdTime.minute,
+        );
+        if (!scheduled.isAfter(now)) {
+          scheduled = scheduled.add(const Duration(days: 1));
+        }
+        final body = isArabic
+            ? 'بدأ الثلث الأخير من الليل — ساعة استجابة الدعاء وصلاة الوتر'
+            : 'The last third of the night has begun — a blessed time for Dua and Witr';
+        await _zonedScheduleSafe(
+          id: 302,
+          title: isArabic ? 'الثلث الأخير من الليل' : 'Last Third of the Night',
+          body: body,
+          scheduledDate: tz.TZDateTime.from(scheduled, tz.local),
+          details: _spiritualDetails(body: body),
+        );
+      }
+
+      if (monThuFasting) {
+        final sunBody = isArabic
+            ? 'تذكير: غداً الإثنين — سنّة صيام الإثنين والخميس'
+            : 'Reminder: Tomorrow is Monday — blessed Sunnah fasting day';
+        final wedBody = isArabic
+            ? 'تذكير: غداً الخميس — سنّة صيام الإثنين والخميس'
+            : 'Reminder: Tomorrow is Thursday — blessed Sunnah fasting day';
+        try {
+          await _plugin.zonedSchedule(
+            id: 303,
+            title: isArabic ? 'صيام الإثنين' : 'Monday Fasting',
+            body: sunBody,
+            scheduledDate: _nextWeekdayTime(DateTime.sunday, 20, 30),
+            notificationDetails: _spiritualDetails(body: sunBody),
+            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+            matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+          );
+          await _plugin.zonedSchedule(
+            id: 304,
+            title: isArabic ? 'صيام الخميس' : 'Thursday Fasting',
+            body: wedBody,
+            scheduledDate: _nextWeekdayTime(DateTime.wednesday, 20, 30),
+            notificationDetails: _spiritualDetails(body: wedBody),
+            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+            matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+          );
+        } catch (_) {}
       }
     } catch (_) {}
   }

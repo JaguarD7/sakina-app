@@ -6,6 +6,8 @@ import 'package:just_audio/just_audio.dart';
 
 import '../data/models/quran_models.dart';
 import '../data/repositories/quran_repository.dart';
+import '../services/quran_download_service.dart';
+import '../services/quran_media_bridge.dart';
 import '../services/storage_service.dart';
 import '../services/widget_sync_service.dart';
 import 'settings_provider.dart';
@@ -17,6 +19,8 @@ class QuranProvider extends ChangeNotifier {
   final StorageService _storage;
   final WidgetSyncService _widgetSyncService;
   final SettingsProvider _settings;
+  final QuranDownloadService _downloadService = QuranDownloadService();
+  final QuranMediaBridge _mediaBridge = QuranMediaBridge();
 
   final AudioPlayer _audioPlayer = AudioPlayer();
   StreamSubscription<PlayerState>? _playerSub;
@@ -43,6 +47,12 @@ class QuranProvider extends ChangeNotifier {
   bool _advancingSurah = false;
   String? _audioError;
 
+  // Offline Surah audio downloads for the currently selected Qari
+  Set<int> _downloadedSurahs = {};
+  final Map<int, double> _downloadProgress = {};
+  int _downloadedBytes = 0;
+  String? _downloadsQariId;
+
   QuranProvider({
     required this._repository,
     required this._storage,
@@ -51,19 +61,53 @@ class QuranProvider extends ChangeNotifier {
   }) {
     _loadBookmarksAndLastRead();
     _initAudioListeners();
+    _initMediaBridge();
     unawaited(initialize());
+    unawaited(refreshDownloads());
+  }
+
+  void _initMediaBridge() {
+    _mediaBridge.onPlayPause = () {
+      if (_playingSurah == null) return;
+      final s = surahByNumber(_playingSurah!);
+      if (s == null) return;
+      if (_playbackMode == AudioPlaybackMode.surah) {
+        unawaited(playSurah(s, autoAdvanceNextSurah: _autoAdvanceNextSurah));
+      } else if (_playbackMode == AudioPlaybackMode.singleAyah &&
+          _playingAyah != null) {
+        final idx = _playingAyah! - 1;
+        if (idx >= 0 && idx < s.ayahs.length) {
+          unawaited(playSingleAyah(s, s.ayahs[idx]));
+        }
+      }
+    };
+    _mediaBridge.onNext = () => unawaited(playNextSurah());
+    _mediaBridge.onPrevious = () => unawaited(playPreviousSurah());
+    _mediaBridge.onStop = () => unawaited(stopAudio());
   }
 
   bool get isLoading => _isLoading;
   String? get loadError => _loadError;
   bool get tafsirLoaded => _tafsirLoaded;
   bool get translationLoaded => _translationLoaded;
+  bool get supportsOfflineAudio => _downloadService.isSupported;
+  Set<int> get downloadedSurahs => Set.unmodifiable(_downloadedSurahs);
+  int get downloadedBytes => _downloadedBytes;
   List<Surah> get surahs => _repository.surahs;
   List<QuranBookmark> get bookmarks {
     final list = _bookmarks.values.toList();
     list.sort((a, b) => b.savedAt.compareTo(a.savedAt));
     return list;
   }
+
+  bool isSurahDownloaded(int surahNumber) {
+    if (_downloadsQariId != _settings.qari.id) {
+      unawaited(refreshDownloads());
+    }
+    return _downloadedSurahs.contains(surahNumber);
+  }
+
+  double? downloadProgressFor(int surahNumber) => _downloadProgress[surahNumber];
 
   int get lastReadSurah => _lastReadSurah;
   int get lastReadAyah => _lastReadAyah;
@@ -126,6 +170,46 @@ class QuranProvider extends ChangeNotifier {
       _loadError = e.toString();
       notifyListeners();
     }
+  }
+
+  Future<void> refreshDownloads() async {
+    final qariId = _settings.qari.id;
+    _downloadsQariId = qariId;
+    if (!_downloadService.isSupported) {
+      _downloadedSurahs = {};
+      _downloadedBytes = 0;
+      notifyListeners();
+      return;
+    }
+    _downloadedSurahs = await _downloadService.listDownloadedForQari(qariId);
+    _downloadedBytes = await _downloadService.totalBytesForQari(qariId);
+    notifyListeners();
+  }
+
+  Future<bool> downloadSurah(int surahNumber) async {
+    if (!_downloadService.isSupported) return false;
+    if (_downloadProgress.containsKey(surahNumber)) return false;
+    final qari = _settings.qari;
+    _downloadProgress[surahNumber] = 0.02;
+    notifyListeners();
+
+    final path = await _downloadService.downloadSurah(
+      qari,
+      surahNumber,
+      onProgress: (p) {
+        _downloadProgress[surahNumber] = p;
+        notifyListeners();
+      },
+    );
+    _downloadProgress.remove(surahNumber);
+    await refreshDownloads();
+    return path != null;
+  }
+
+  Future<void> deleteDownloadedSurah(int surahNumber) async {
+    if (!_downloadService.isSupported) return;
+    await _downloadService.deleteSurah(_settings.qari.id, surahNumber);
+    await refreshDownloads();
   }
 
   Future<void> ensureTafsirLoaded() async {
@@ -195,6 +279,29 @@ class QuranProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _syncMediaNotification() {
+    final pSurah = _playingSurah;
+    if (pSurah == null) {
+      unawaited(_mediaBridge.stop());
+      return;
+    }
+    final s = surahByNumber(pSurah);
+    if (s == null) return;
+    final title = _playbackMode == AudioPlaybackMode.singleAyah &&
+            _playingAyah != null
+        ? '${s.cleanArabicName} • آية $_playingAyah'
+        : s.cleanArabicName;
+    final qari = _settings.qari;
+    final subtitle = _settings.isArabic ? qari.nameAr : qari.nameEn;
+    unawaited(
+      _mediaBridge.updatePlayback(
+        title: title,
+        subtitle: subtitle,
+        isPlaying: _isAudioPlaying,
+      ),
+    );
+  }
+
   void _initAudioListeners() {
     _playerSub = _audioPlayer.playerStateStream.listen((state) {
       _isAudioPlaying = state.playing;
@@ -204,6 +311,7 @@ class QuranProvider extends ChangeNotifier {
       if (state.processingState == ProcessingState.completed) {
         if (_playbackMode == AudioPlaybackMode.singleAyah) {
           _resetPlaybackState();
+          unawaited(_mediaBridge.stop());
           notifyListeners();
           return;
         }
@@ -222,6 +330,9 @@ class QuranProvider extends ChangeNotifier {
         }
 
         _resetPlaybackState();
+        unawaited(_mediaBridge.stop());
+      } else if (_playingSurah != null) {
+        _syncMediaNotification();
       }
       notifyListeners();
     });
@@ -238,7 +349,8 @@ class QuranProvider extends ChangeNotifier {
     _isAudioLoading = false;
   }
 
-  /// Streams the entire [surah] as ONE continuous MP3 file (zero gaps between Ayahs).
+  /// Plays the entire [surah] from local offline storage if downloaded,
+  /// otherwise streams as ONE continuous MP3 file (zero gaps between Ayahs).
   Future<void> playSurah(
     Surah surah, {
     bool autoAdvanceNextSurah = true,
@@ -246,23 +358,24 @@ class QuranProvider extends ChangeNotifier {
     _audioError = null;
     final currentQari = _settings.qari;
 
-    // Toggle pause when tapping the exact same playing Surah & Qari
     if (_playbackMode == AudioPlaybackMode.surah &&
         _playingSurah == surah.number &&
         _playingQariId == currentQari.id &&
         _isAudioPlaying) {
       await _audioPlayer.pause();
+      _isAudioPlaying = false;
+      _syncMediaNotification();
       notifyListeners();
       return;
     }
 
-    // Resume directly if paused on the exact same Surah & Qari
     if (_playbackMode == AudioPlaybackMode.surah &&
         _playingSurah == surah.number &&
         _playingQariId == currentQari.id &&
         !_isAudioPlaying &&
         _audioPlayer.processingState == ProcessingState.ready) {
       unawaited(_audioPlayer.play());
+      _syncMediaNotification();
       notifyListeners();
       return;
     }
@@ -283,15 +396,26 @@ class QuranProvider extends ChangeNotifier {
       await _audioPlayer.stop();
       if (session != _playSessionId) return;
 
-      await _audioPlayer.setUrl(currentQari.surahAudioUrlFor(surah.number));
+      final localPath = await _downloadService.localPathFor(
+        currentQari.id,
+        surah.number,
+      );
       if (session != _playSessionId) return;
 
-      // Never await _audioPlayer.play() in just_audio — it completes only when playback stops.
+      if (localPath != null) {
+        await _audioPlayer.setFilePath(localPath);
+      } else {
+        await _audioPlayer.setUrl(currentQari.surahAudioUrlFor(surah.number));
+      }
+      if (session != _playSessionId) return;
+
       unawaited(_audioPlayer.play());
+      _syncMediaNotification();
     } catch (_) {
       if (session != _playSessionId) return;
       _isAudioLoading = false;
       _isAudioPlaying = false;
+      unawaited(_mediaBridge.stop());
       _audioError = _settings.isArabic
           ? 'تعذّر تشغيل تلاوة السورة — تحقق من الاتصال بالإنترنت'
           : 'Could not stream Surah recitation — please check internet connection';
@@ -304,18 +428,18 @@ class QuranProvider extends ChangeNotifier {
     _audioError = null;
     final currentQari = _settings.qari;
 
-    // Toggle pause when tapping the exact same playing single Ayah & Qari
     if (_playbackMode == AudioPlaybackMode.singleAyah &&
         _playingSurah == surah.number &&
         _playingAyah == ayah.numberInSurah &&
         _playingQariId == currentQari.id &&
         _isAudioPlaying) {
       await _audioPlayer.pause();
+      _isAudioPlaying = false;
+      _syncMediaNotification();
       notifyListeners();
       return;
     }
 
-    // Resume directly if paused on the exact same single Ayah & Qari
     if (_playbackMode == AudioPlaybackMode.singleAyah &&
         _playingSurah == surah.number &&
         _playingAyah == ayah.numberInSurah &&
@@ -323,6 +447,7 @@ class QuranProvider extends ChangeNotifier {
         !_isAudioPlaying &&
         _audioPlayer.processingState == ProcessingState.ready) {
       unawaited(_audioPlayer.play());
+      _syncMediaNotification();
       notifyListeners();
       return;
     }
@@ -353,10 +478,12 @@ class QuranProvider extends ChangeNotifier {
       if (session != _playSessionId) return;
 
       unawaited(_audioPlayer.play());
+      _syncMediaNotification();
     } catch (_) {
       if (session != _playSessionId) return;
       _isAudioLoading = false;
       _isAudioPlaying = false;
+      unawaited(_mediaBridge.stop());
       _audioError = _settings.isArabic
           ? 'تعذّر تشغيل تلاوة الآية — تحقق من الاتصال بالإنترنت'
           : 'Could not stream Ayah recitation — please check internet connection';
@@ -386,6 +513,7 @@ class QuranProvider extends ChangeNotifier {
 
   /// Restarts the currently active Surah or single Ayah using the newly selected Qari.
   Future<void> restartWithCurrentQari() async {
+    await refreshDownloads();
     final pSurah = _playingSurah;
     if (pSurah == null) return;
     final s = surahByNumber(pSurah);
@@ -405,6 +533,7 @@ class QuranProvider extends ChangeNotifier {
   Future<void> stopAudio() async {
     _playSessionId++;
     await _audioPlayer.stop();
+    unawaited(_mediaBridge.stop());
     _resetPlaybackState();
     notifyListeners();
   }
@@ -418,6 +547,7 @@ class QuranProvider extends ChangeNotifier {
   @override
   void dispose() {
     _playerSub?.cancel();
+    unawaited(_mediaBridge.stop());
     _audioPlayer.dispose();
     super.dispose();
   }

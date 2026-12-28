@@ -7,6 +7,9 @@ import '../../core/widgets/arabesque_painter.dart';
 import '../../data/models/quran_models.dart';
 import '../../providers/quran_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../providers/spiritual_provider.dart';
+import '../spiritual/khatmah_screen.dart';
+import '../spiritual/offline_quran_audio_screen.dart';
 import 'surah_reader_screen.dart';
 
 class QuranScreen extends StatefulWidget {
@@ -362,10 +365,12 @@ class _QuranScreenState extends State<QuranScreen>
           final lastPage = quran.pageForAyah(lastSurah.number, quran.lastReadAyah);
           return Padding(
             padding: const EdgeInsets.only(bottom: 14),
-            child: SakinaCard(
-              gradient: AppColors.heroGradient,
-              showArabesque: true,
-              padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                SakinaCard(
+                  gradient: AppColors.heroGradient,
+                  showArabesque: true,
+                  padding: const EdgeInsets.all(16),
               onTap: () => _openSurah(
                 lastSurah,
                 initialAyah: quran.lastReadAyah,
@@ -414,8 +419,95 @@ class _QuranScreenState extends State<QuranScreen>
                 ],
               ),
             ),
-          );
-        }
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: Consumer<SpiritualProvider>(
+                    builder: (context, spiritual, _) {
+                      final plan = spiritual.khatmahPlan;
+                      return SakinaCard(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        borderRadius: 15,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const KhatmahScreen(),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.bookmark_added_outlined,
+                              size: 19,
+                              color: AppColors.sandWarmGold,
+                            ),
+                            const SizedBox(width: 7),
+                            Expanded(
+                              child: Text(
+                                isAr
+                                    ? 'الختمة • ${ArabicUtils.formatInt(plan.progressPercent)}٪'
+                                    : 'Khatmah • ${plan.progressPercent}%',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: SakinaCard(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    borderRadius: 15,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const OfflineQuranAudioScreen(),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.download_for_offline_outlined,
+                          size: 19,
+                          color: AppColors.sandWarmGold,
+                        ),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: Text(
+                            isAr
+                                ? 'بدون نت (${ArabicUtils.formatInt(quran.downloadedSurahs.length)})'
+                                : 'Offline (${quran.downloadedSurahs.length})',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            ],
+          ),
+        );
+      }
 
         final surah = surahs[index - (lastSurah != null ? 1 : 0)];
         return Padding(

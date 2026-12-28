@@ -2,11 +2,11 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/arabic_utils.dart';
 import '../../core/widgets/arabesque_painter.dart';
+import '../../core/widgets/share_card_sheet.dart';
 import '../../data/models/quran_models.dart';
 import '../../data/repositories/quran_repository.dart';
 import '../../providers/quran_provider.dart';
@@ -335,11 +335,13 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
                         ),
                         tooltip: isAr ? 'مشاركة' : 'Share',
                         onPressed: () {
-                          SharePlus.instance.share(
-                            ShareParams(
-                              text:
-                                  '﴿ ${ayah.text} ﴾\n— ${surah.cleanArabicName} (${ayah.numberInSurah})\nتطبيق سَكِينَة',
-                            ),
+                          ShareCardSheet.show(
+                            context,
+                            badge: isAr ? 'القرآن الكريم' : 'Holy Quran',
+                            text: '﴿ ${ayah.text} ﴾',
+                            subtitle: isAr
+                                ? '${surah.cleanArabicName} • آية ${ArabicUtils.formatInt(ayah.numberInSurah)}'
+                                : '${surah.englishName} • Ayah ${ayah.numberInSurah}',
                           );
                         },
                         icon: Icon(

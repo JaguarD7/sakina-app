@@ -1,7 +1,7 @@
 name: sakina
 description: "Sakina (سَكِينَة) - Luxury Islamic Mobile App with verified Quran, Athkar, Duas, Prayer Times, Qibla, and Android Home Screen Widgets."
 publish_to: 'none'
-version: 1.8.1+15
+version: 2.0.0+16
 
 environment:
   sdk: ^3.14.0
@@ -33,6 +33,7 @@ dependencies:
   package_info_plus: ^10.2.2
   flutter_map: ^8.4.0
   latlong2: ^0.10.1
+  path_provider: ^2.1.7
 
 dev_dependencies:
   flutter_test:

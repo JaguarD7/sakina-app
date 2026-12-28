@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart'
 import 'package:provider/provider.dart';
 
 import 'core/theme/app_theme.dart';
+import 'data/models/spiritual_models.dart';
 import 'data/repositories/quran_repository.dart';
 import 'features/splash/splash_screen.dart';
 import 'providers/adhan_audio_provider.dart';
@@ -14,6 +15,7 @@ import 'providers/mosque_provider.dart';
 import 'providers/prayer_provider.dart';
 import 'providers/quran_provider.dart';
 import 'providers/settings_provider.dart';
+import 'providers/spiritual_provider.dart';
 import 'providers/update_provider.dart';
 import 'services/location_service.dart';
 import 'services/notification_service.dart';
@@ -100,19 +102,32 @@ class SakinaApp extends StatelessWidget {
         ChangeNotifierProvider<PrayerProvider>(
           create: (ctx) {
             final adhan = ctx.read<AdhanAudioProvider>();
-            return PrayerProvider(
+            final settings = ctx.read<SettingsProvider>();
+            final prayer = PrayerProvider(
               storage: storage,
               prayerService: PrayerService(),
               locationService: LocationService(),
               notificationService: notificationService,
               widgetSyncService: widgetSyncService,
-              settings: ctx.read<SettingsProvider>(),
+              settings: settings,
               onPrayerTimeReached: (prayer, muezzin) {
                 unawaited(
                   adhan.playLiveAdhan(muezzin: muezzin, prayer: prayer),
                 );
               },
             );
+            final nafilah = SpiritualTimeCalculator.compute(prayer.schedule);
+            unawaited(
+              notificationService.scheduleSpiritualReminders(
+                fridayKahf: settings.fridayKahfReminder,
+                nightlyMulk: settings.nightlyMulkReminder,
+                lastThird: settings.lastThirdReminder,
+                monThuFasting: settings.monThuFastingReminder,
+                lastThirdTime: nafilah.lastThirdStart,
+                isArabic: settings.isArabic,
+              ),
+            );
+            return prayer;
           },
         ),
         ChangeNotifierProvider<AthkarProvider>(
@@ -124,6 +139,9 @@ class SakinaApp extends StatelessWidget {
         ),
         ChangeNotifierProvider<MosqueProvider>(
           create: (_) => MosqueProvider(storage: storage),
+        ),
+        ChangeNotifierProvider<SpiritualProvider>(
+          create: (_) => SpiritualProvider(storage),
         ),
       ],
       child: Consumer<SettingsProvider>(

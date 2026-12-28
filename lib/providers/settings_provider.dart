@@ -20,6 +20,10 @@ class SettingsProvider extends ChangeNotifier {
   bool _tasbihHapticsEnabled = true;
   bool _hourlyAthkarEnabled = true;
   int _athkarIntervalHours = 1;
+  bool _fridayKahfReminder = true;
+  bool _nightlyMulkReminder = false;
+  bool _lastThirdReminder = false;
+  bool _monThuFastingReminder = false;
   final Map<PrayerName, PrayerAlertMode> _alertModes = {
     PrayerName.fajr: PrayerAlertMode.adhan,
     PrayerName.sunrise: PrayerAlertMode.silent,
@@ -59,6 +63,14 @@ class SettingsProvider extends ChangeNotifier {
     _hourlyAthkarEnabled = box.get('hourlyAthkarEnabled', defaultValue: true) as bool;
     _athkarIntervalHours =
         (box.get('athkarIntervalHours', defaultValue: 1) as int).clamp(1, 3);
+    _fridayKahfReminder =
+        box.get('fridayKahfReminder', defaultValue: true) as bool;
+    _nightlyMulkReminder =
+        box.get('nightlyMulkReminder', defaultValue: false) as bool;
+    _lastThirdReminder =
+        box.get('lastThirdReminder', defaultValue: false) as bool;
+    _monThuFastingReminder =
+        box.get('monThuFastingReminder', defaultValue: false) as bool;
 
     for (final p in PrayerName.values) {
       final raw = box.get('alert_${p.name}') as String?;
@@ -85,6 +97,10 @@ class SettingsProvider extends ChangeNotifier {
   bool get tasbihHapticsEnabled => _tasbihHapticsEnabled;
   bool get hourlyAthkarEnabled => _hourlyAthkarEnabled;
   int get athkarIntervalHours => _athkarIntervalHours;
+  bool get fridayKahfReminder => _fridayKahfReminder;
+  bool get nightlyMulkReminder => _nightlyMulkReminder;
+  bool get lastThirdReminder => _lastThirdReminder;
+  bool get monThuFastingReminder => _monThuFastingReminder;
   Map<PrayerName, PrayerAlertMode> get alertModes => Map.unmodifiable(_alertModes);
 
   MuezzinVoice effectiveMuezzinFor(PrayerName prayer) {
@@ -190,6 +206,30 @@ class SettingsProvider extends ChangeNotifier {
     final clamped = hours.clamp(1, 3);
     _athkarIntervalHours = clamped;
     await _storage.settingsBox.put('athkarIntervalHours', clamped);
+    notifyListeners();
+  }
+
+  Future<void> setFridayKahfReminder(bool enabled) async {
+    _fridayKahfReminder = enabled;
+    await _storage.settingsBox.put('fridayKahfReminder', enabled);
+    notifyListeners();
+  }
+
+  Future<void> setNightlyMulkReminder(bool enabled) async {
+    _nightlyMulkReminder = enabled;
+    await _storage.settingsBox.put('nightlyMulkReminder', enabled);
+    notifyListeners();
+  }
+
+  Future<void> setLastThirdReminder(bool enabled) async {
+    _lastThirdReminder = enabled;
+    await _storage.settingsBox.put('lastThirdReminder', enabled);
+    notifyListeners();
+  }
+
+  Future<void> setMonThuFastingReminder(bool enabled) async {
+    _monThuFastingReminder = enabled;
+    await _storage.settingsBox.put('monThuFastingReminder', enabled);
     notifyListeners();
   }
 

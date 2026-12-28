@@ -3,22 +3,31 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/arabic_utils.dart';
 import '../../core/widgets/arabesque_painter.dart';
+import '../../core/widgets/share_card_sheet.dart';
 import '../../data/models/prayer_models.dart';
 import '../../data/models/quran_models.dart';
+import '../../data/models/spiritual_models.dart';
 import '../../data/repositories/athkar_repository.dart';
 import '../../providers/athkar_provider.dart';
 import '../../providers/prayer_provider.dart';
 import '../../providers/quran_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../providers/spiritual_provider.dart';
 import '../../providers/update_provider.dart';
 import '../athkar/athkar_category_screen.dart';
 import '../athkar/tasbih_screen.dart';
 import '../quran/surah_reader_screen.dart';
+import '../spiritual/khatmah_screen.dart';
+import '../spiritual/names_of_allah_screen.dart';
+import '../spiritual/occasions_nafilah_screen.dart';
+import '../spiritual/offline_quran_audio_screen.dart';
+import '../spiritual/prayer_tracker_screen.dart';
+import '../spiritual/ruqyah_screen.dart';
+import '../spiritual/zakat_calculator_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final ValueChanged<int> onNavigateTab;
@@ -167,6 +176,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   const SizedBox(height: 12),
                 ],
 
+                _buildSpecialDayBanner(context, settings, prayer, isAr, isDark),
+
                 // 2. 6-Column Compact Prayer Times Bar with Sand-Gold Active Highlight
                 _stagger(
                   1,
@@ -206,11 +217,179 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   4,
                   _buildDailyWirdCard(context, athkar, isAr, isDark),
                 ),
+                const SizedBox(height: 18),
+
+                // 6. Compact "أدوات سكينة" Quick Grid linking to all 7 new features
+                _stagger(5, _buildSakinaToolsGrid(context, isAr, isDark)),
               ],
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildSpecialDayBanner(
+    BuildContext context,
+    SettingsProvider settings,
+    PrayerProvider prayer,
+    bool isAr,
+    bool isDark,
+  ) {
+    final now = prayer.now;
+    final isRamadan = IslamicOccasionCalculator.isRamadan(
+      now,
+      hijriOffset: settings.hijriOffsetDays,
+    );
+    final isWhite = IslamicOccasionCalculator.isWhiteDay(
+      now,
+      hijriOffset: settings.hijriOffsetDays,
+    );
+    final isFriday = now.weekday == DateTime.friday;
+    if (!isRamadan && !isWhite && !isFriday) return const SizedBox.shrink();
+
+    final label = isRamadan
+        ? (isAr ? 'رمضان مبارك — عرض السحور والإفطار' : 'Ramadan Mubarak — Suhoor & Iftar')
+        : isFriday
+            ? (isAr ? 'جمعة مباركة — لا تنسَ سورة الكهف' : 'Blessed Friday — Read Surah Al-Kahf')
+            : (isAr ? 'اليوم من الأيام البيض المستحب صيامها' : 'Blessed White Day Fasting (13–15)');
+    final icon = isRamadan
+        ? Icons.nights_stay_rounded
+        : (isFriday ? Icons.menu_book_rounded : Icons.brightness_3_rounded);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: SakinaCard(
+        color: isDark ? AppColors.nightChipSand : AppColors.pastelSand,
+        borderRadius: 16,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => const OccasionsNafilahScreen(),
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: AppColors.mutedChampagneGold, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                  color: isDark ? AppColors.goldLight : AppColors.deepForestOlive,
+                ),
+              ),
+            ),
+            const Icon(
+              Icons.chevron_right_rounded,
+              color: AppColors.sandWarmGold,
+              size: 20,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSakinaToolsGrid(
+    BuildContext context,
+    bool isAr,
+    bool isDark,
+  ) {
+    final titleColor = isDark ? AppColors.goldLight : AppColors.deepForestOlive;
+    final tools = <({IconData icon, String label, Widget screen})>[
+      (
+        icon: Icons.bookmark_added_outlined,
+        label: isAr ? 'الختمة' : 'Khatmah',
+        screen: const KhatmahScreen(),
+      ),
+      (
+        icon: Icons.fact_check_outlined,
+        label: isAr ? 'متتبع الصلاة' : 'Tracker',
+        screen: const PrayerTrackerScreen(),
+      ),
+      (
+        icon: Icons.nights_stay_outlined,
+        label: isAr ? 'النوافل ورمضان' : 'Occasions',
+        screen: const OccasionsNafilahScreen(),
+      ),
+      (
+        icon: Icons.auto_awesome_rounded,
+        label: isAr ? 'أسماء الله' : '99 Names',
+        screen: const NamesOfAllahScreen(),
+      ),
+      (
+        icon: Icons.shield_outlined,
+        label: isAr ? 'الرقية الشرعية' : 'Ruqyah',
+        screen: const RuqyahScreen(),
+      ),
+      (
+        icon: Icons.calculate_outlined,
+        label: isAr ? 'حاسبة الزكاة' : 'Zakat',
+        screen: const ZakatCalculatorScreen(),
+      ),
+      (
+        icon: Icons.download_for_offline_outlined,
+        label: isAr ? 'تلاوات أوفلاين' : 'Offline Audio',
+        screen: const OfflineQuranAudioScreen(),
+      ),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: Text(
+            isAr ? 'أدوات سكينة' : 'Sakina Tools',
+            style: TextStyle(
+              fontSize: 15.5,
+              fontWeight: FontWeight.w800,
+              color: titleColor,
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: tools.map((t) {
+            return SizedBox(
+              width: (MediaQuery.of(context).size.width - 32 - 16) / 3,
+              child: SakinaCard(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                borderRadius: 16,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => t.screen),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(t.icon, color: titleColor, size: 22),
+                    const SizedBox(height: 5),
+                    Text(
+                      t.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 11.2,
+                        fontWeight: FontWeight.w700,
+                        color: isDark
+                            ? AppColors.nightText
+                            : AppColors.darkCharcoal,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+      ],
     );
   }
 
@@ -222,10 +401,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     bool isAr,
     bool isDark,
   ) {
+    final spiritual = context.watch<SpiritualProvider>();
     final titleColor = isDark ? AppColors.goldLight : AppColors.deepForestOlive;
     final lastSurah = quran.surahByNumber(quran.lastReadSurah);
     final activeCategoryId = athkar.activeWirdCategoryId;
     final next = prayer.nextPrayer;
+    final plan = spiritual.khatmahPlan;
+    final todayLog = spiritual.todayLog;
 
     final cards = <Widget>[
       _VisualJourneyCard(
@@ -238,6 +420,20 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         icon: Icons.grain_rounded,
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(builder: (_) => const TasbihScreen()),
+        ),
+      ),
+      _VisualJourneyCard(
+        imagePath: 'assets/images/card_quran_light.jpg',
+        title: isAr ? 'خطّة الختمة' : 'Khatmah Plan',
+        subtitle: isAr
+            ? 'صفحة ${ArabicUtils.formatInt(plan.currentPage.clamp(1, 604))} من ٦٠٤'
+            : 'Page ${plan.currentPage.clamp(1, 604)} of 604',
+        badge: isAr
+            ? '${ArabicUtils.formatInt(plan.progressPercent)}٪ مكتمل'
+            : '${plan.progressPercent}% done',
+        icon: Icons.bookmark_added_outlined,
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const KhatmahScreen()),
         ),
       ),
       _VisualJourneyCard(
@@ -254,6 +450,18 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               category: AthkarRepository.categoryById(activeCategoryId),
             ),
           ),
+        ),
+      ),
+      _VisualJourneyCard(
+        imagePath: 'assets/images/hero_haram_dawn.jpg',
+        title: isAr ? 'متتبع الصلوات' : 'Prayer Tracker',
+        subtitle: isAr
+            ? 'الفروض اليوم: ${ArabicUtils.formatInt(todayLog.obligatoryCount)}/٥'
+            : 'Fard today: ${todayLog.obligatoryCount}/5',
+        badge: isAr ? 'خاص بجهازك' : 'Private Log',
+        icon: Icons.fact_check_outlined,
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const PrayerTrackerScreen()),
         ),
       ),
       _VisualJourneyCard(
@@ -990,11 +1198,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           constraints:
                               const BoxConstraints(minWidth: 32, minHeight: 32),
                           onPressed: () {
-                            SharePlus.instance.share(
-                              ShareParams(
-                                text:
-                                    '﴿ ${data.ayah.text} ﴾\n— ${data.surah.cleanArabicName} (${data.ayah.numberInSurah})\nتطبيق سَكِينَة',
-                              ),
+                            ShareCardSheet.show(
+                              context,
+                              badge: isAr ? 'آية اليوم' : 'Ayah of the Day',
+                              text: '﴿ ${data.ayah.text} ﴾',
+                              subtitle: isAr
+                                  ? '${data.surah.cleanArabicName} • آية ${ArabicUtils.formatInt(data.ayah.numberInSurah)}'
+                                  : '${data.surah.englishName} • Ayah ${data.ayah.numberInSurah}',
                             );
                           },
                           icon: const Icon(
