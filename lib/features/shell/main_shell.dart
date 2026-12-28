@@ -10,6 +10,7 @@ import '../../data/models/prayer_models.dart';
 import '../../providers/adhan_audio_provider.dart';
 import '../../providers/athkar_provider.dart';
 import '../../providers/mosque_provider.dart';
+import '../../providers/prayer_provider.dart';
 import '../../providers/quran_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/home_widget_bridge.dart';
@@ -59,6 +60,11 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed && mounted) {
       unawaited(context.read<AthkarProvider>().reconcileFromWidget());
       unawaited(context.read<MosqueProvider>().refreshStatus());
+      unawaited(
+        context
+            .read<PrayerProvider>()
+            .autoRefreshLocationIfNeeded(requestPermission: false),
+      );
     }
   }
 

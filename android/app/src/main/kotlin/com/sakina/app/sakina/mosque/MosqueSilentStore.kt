@@ -17,11 +17,21 @@ data class NativeMosque(
     val nameEn: String,
     val lat: Double,
     val lng: Double,
-    val isCustom: Boolean = false
-)
+    val isCustom: Boolean = false,
+    val customRadiusMeters: Double? = null,
+    val polygon: List<Pair<Double, Double>> = emptyList(),
+    val source: String = "osm",
+    val address: String? = null
+) {
+    val hasPolygon: Boolean get() = polygon.size >= 3
+
+    fun effectiveRadius(globalRadius: Double): Double =
+        customRadiusMeters ?: globalRadius
+}
 
 /**
- * Shared state and safe DND / ringer controller for Sakina's automatic mosque silencing.
+ * Shared state and safe DND / ringer controller for Sakina's automatic mosque silencing,
+ * supporting both circular radii (global or per-mosque) and user-drawn polygon corners.
  */
 object MosqueSilentStore {
     private const val PREFS_NAME = "sakina_mosque_prefs"
@@ -40,6 +50,7 @@ object MosqueSilentStore {
 
     const val DEFAULT_RADIUS = 45
     const val EXIT_HYSTERESIS_METERS = 35
+    const val POLYGON_EDGE_BUFFER_METERS = 8.0
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -78,6 +89,28 @@ object MosqueSilentStore {
             val list = ArrayList<NativeMosque>(arr.length())
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
+                val polyArr = o.optJSONArray("polygon")
+                val polygon = if (polyArr != null) {
+                    val pts = ArrayList<Pair<Double, Double>>(polyArr.length())
+                    for (j in 0 until polyArr.length()) {
+                        val pt = polyArr.optJSONObject(j) ?: continue
+                        val pLat = pt.optDouble("lat", pt.optDouble("latitude", Double.NaN))
+                        val pLng = pt.optDouble("lng", pt.optDouble("longitude", Double.NaN))
+                        if (!pLat.isNaN() && !pLng.isNaN()) {
+                            pts.add(Pair(pLat, pLng))
+                        }
+                    }
+                    pts
+                } else {
+                    emptyList()
+                }
+
+                val customRadius = if (o.has("customRadiusMeters") && !o.isNull("customRadiusMeters")) {
+                    o.optDouble("customRadiusMeters").takeIf { !it.isNaN() && it > 0.0 }
+                } else {
+                    null
+                }
+
                 list.add(
                     NativeMosque(
                         id = o.optString("id"),
@@ -85,7 +118,11 @@ object MosqueSilentStore {
                         nameEn = o.optString("nameEn", "Nearby Mosque"),
                         lat = o.optDouble("latitude", o.optDouble("lat", 0.0)),
                         lng = o.optDouble("longitude", o.optDouble("lng", 0.0)),
-                        isCustom = o.optBoolean("isCustom", false)
+                        isCustom = o.optBoolean("isCustom", false),
+                        customRadiusMeters = customRadius,
+                        polygon = polygon,
+                        source = o.optString("source", if (o.optBoolean("isCustom", false)) "custom" else "osm"),
+                        address = o.optString("address", "").takeIf { it.isNotBlank() }
                     )
                 )
             }
@@ -106,6 +143,25 @@ object MosqueSilentStore {
                     put("latitude", m.lat)
                     put("longitude", m.lng)
                     put("isCustom", m.isCustom)
+                    put("source", m.source)
+                    if (m.customRadiusMeters != null) {
+                        put("customRadiusMeters", m.customRadiusMeters)
+                    }
+                    if (!m.address.isNullOrBlank()) {
+                        put("address", m.address)
+                    }
+                    if (m.polygon.isNotEmpty()) {
+                        val polyArr = JSONArray()
+                        for (pt in m.polygon) {
+                            polyArr.put(
+                                JSONObject().apply {
+                                    put("lat", pt.first)
+                                    put("lng", pt.second)
+                                }
+                            )
+                        }
+                        put("polygon", polyArr)
+                    }
                 }
             )
         }
@@ -218,5 +274,66 @@ object MosqueSilentStore {
             sin(dLng / 2.0).pow(2.0)
         val c = 2.0 * asin(sqrt(a.coerceIn(0.0, 1.0)))
         return r * c
+    }
+
+    fun isPointInPolygon(lat: Double, lng: Double, polygon: List<Pair<Double, Double>>): Boolean {
+        if (polygon.size < 3) return false
+        var inside = false
+        var j = polygon.size - 1
+        for (i in polygon.indices) {
+            val yi = polygon[i].first
+            val xi = polygon[i].second
+            val yj = polygon[j].first
+            val xj = polygon[j].second
+            val denom = if ((yj - yi) == 0.0) 1e-12 else (yj - yi)
+            val intersects = ((yi > lat) != (yj > lat)) &&
+                (lng < (xj - xi) * (lat - yi) / denom + xi)
+            if (intersects) inside = !inside
+            j = i
+        }
+        return inside
+    }
+
+    fun distanceToSegmentMeters(
+        pLat: Double,
+        pLng: Double,
+        a: Pair<Double, Double>,
+        b: Pair<Double, Double>
+    ): Double {
+        val r = 6_371_000.0
+        val cosLat = cos(Math.toRadians(pLat))
+        val ax = Math.toRadians(a.second - pLng) * r * cosLat
+        val ay = Math.toRadians(a.first - pLat) * r
+        val bx = Math.toRadians(b.second - pLng) * r * cosLat
+        val by = Math.toRadians(b.first - pLat) * r
+
+        val dx = bx - ax
+        val dy = by - ay
+        val lenSq = dx * dx + dy * dy
+        if (lenSq <= 1e-9) {
+            return sqrt(ax * ax + ay * ay)
+        }
+        val t = (-(ax * dx + ay * dy) / lenSq).coerceIn(0.0, 1.0)
+        val px = ax + t * dx
+        val py = ay + t * dy
+        return sqrt(px * px + py * py)
+    }
+
+    fun distanceToMosqueMeters(userLat: Double, userLng: Double, mosque: NativeMosque): Double {
+        if (mosque.hasPolygon) {
+            if (isPointInPolygon(userLat, userLng, mosque.polygon)) {
+                return 0.0
+            }
+            var minEdge = Double.MAX_VALUE
+            val n = mosque.polygon.size
+            for (i in 0 until n) {
+                val a = mosque.polygon[i]
+                val b = mosque.polygon[(i + 1) % n]
+                val d = distanceToSegmentMeters(userLat, userLng, a, b)
+                if (d < minEdge) minEdge = d
+            }
+            return if (minEdge < Double.MAX_VALUE) minEdge else distanceMeters(userLat, userLng, mosque.lat, mosque.lng)
+        }
+        return distanceMeters(userLat, userLng, mosque.lat, mosque.lng)
     }
 }

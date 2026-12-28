@@ -33,6 +33,8 @@ class MosqueProvider extends ChangeNotifier {
   bool _isScanning = false;
   double? _userLat;
   double? _userLng;
+  double? _lastScanLat;
+  double? _lastScanLng;
   String? _lastError;
 
   MosqueProvider({
@@ -55,17 +57,15 @@ class MosqueProvider extends ChangeNotifier {
     final combined = <MosquePlace>[..._customMosques, ..._discoveredMosques];
     if (_userLat != null && _userLng != null) {
       combined.sort((a, b) {
-        final da = MosqueGeofenceEvaluator.distanceMeters(
+        final da = MosqueGeofenceEvaluator.distanceToMosqueMeters(
           _userLat!,
           _userLng!,
-          a.latitude,
-          a.longitude,
+          a,
         );
-        final db = MosqueGeofenceEvaluator.distanceMeters(
+        final db = MosqueGeofenceEvaluator.distanceToMosqueMeters(
           _userLat!,
           _userLng!,
-          b.latitude,
-          b.longitude,
+          b,
         );
         return da.compareTo(db);
       });
@@ -82,15 +82,16 @@ class MosqueProvider extends ChangeNotifier {
   bool get isScanning => _isScanning;
   double? get userLat => _userLat;
   double? get userLng => _userLng;
+  double? get lastScanLat => _lastScanLat;
+  double? get lastScanLng => _lastScanLng;
   String? get lastError => _lastError;
 
   double? distanceTo(MosquePlace mosque) {
     if (_userLat == null || _userLng == null) return null;
-    return MosqueGeofenceEvaluator.distanceMeters(
+    return MosqueGeofenceEvaluator.distanceToMosqueMeters(
       _userLat!,
       _userLng!,
-      mosque.latitude,
-      mosque.longitude,
+      mosque,
     );
   }
 
@@ -190,7 +191,7 @@ class MosqueProvider extends ChangeNotifier {
 
       final pos = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
+          accuracy: LocationAccuracy.best,
           timeLimit: Duration(seconds: 12),
         ),
       );
@@ -218,8 +219,11 @@ class MosqueProvider extends ChangeNotifier {
       final found = await _service.fetchNearbyMosques(
         latitude: pos.latitude,
         longitude: pos.longitude,
-        searchRadiusMeters: 2000,
+        searchRadiusMeters: 3000,
       );
+
+      _lastScanLat = pos.latitude;
+      _lastScanLng = pos.longitude;
 
       if (found.isEmpty) {
         _lastError = 'no_mosques_found';
@@ -227,6 +231,52 @@ class MosqueProvider extends ChangeNotifier {
       }
 
       _discoveredMosques = found;
+      await _saveMosques();
+      await _syncNative();
+      return true;
+    } catch (_) {
+      _lastError = 'scan_error';
+      return false;
+    } finally {
+      _isScanning = false;
+      notifyListeners();
+    }
+  }
+
+  /// Scans mosques around any panned map center without overwriting user GPS coordinates.
+  Future<bool> scanAreaMosques({
+    required double latitude,
+    required double longitude,
+    int searchRadiusMeters = 3000,
+  }) async {
+    if (_isScanning) return false;
+    _isScanning = true;
+    _lastError = null;
+    notifyListeners();
+
+    try {
+      final found = await _service.fetchNearbyMosques(
+        latitude: latitude,
+        longitude: longitude,
+        searchRadiusMeters: searchRadiusMeters,
+      );
+
+      _lastScanLat = latitude;
+      _lastScanLng = longitude;
+
+      if (found.isEmpty) {
+        _lastError = 'no_mosques_found';
+        return false;
+      }
+
+      final sortLat = _userLat ?? latitude;
+      final sortLng = _userLng ?? longitude;
+      _discoveredMosques = MosqueService.mergeAndDeduplicateMosques(
+        found,
+        _discoveredMosques,
+        sortLat,
+        sortLng,
+      );
       await _saveMosques();
       await _syncNative();
       return true;
@@ -268,6 +318,21 @@ class MosqueProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<MosquePlace> saveCustomMosque(MosquePlace mosque) async {
+    final existingIdx = _customMosques.indexWhere((m) => m.id == mosque.id);
+    if (existingIdx >= 0) {
+      final updated = [..._customMosques];
+      updated[existingIdx] = mosque;
+      _customMosques = updated;
+    } else {
+      _customMosques = [mosque, ..._customMosques];
+    }
+    await _saveMosques();
+    await _syncNative();
+    notifyListeners();
+    return mosque;
+  }
+
   Future<bool> addCurrentLocationAsMosque(String nameAr) async {
     final trimmed = nameAr.trim();
     if (trimmed.isEmpty) return false;
@@ -287,11 +352,9 @@ class MosqueProvider extends ChangeNotifier {
       latitude: pos.latitude,
       longitude: pos.longitude,
       isCustom: true,
+      source: 'custom',
     );
-    _customMosques = [custom, ..._customMosques];
-    await _saveMosques();
-    await _syncNative();
-    notifyListeners();
+    await saveCustomMosque(custom);
     return true;
   }
 
@@ -300,6 +363,14 @@ class MosqueProvider extends ChangeNotifier {
     await _saveMosques();
     await _syncNative();
     notifyListeners();
+  }
+
+  Future<bool> openInGoogleMaps(MosquePlace mosque, {bool isArabic = true}) {
+    return _service.openInGoogleMaps(
+      mosque.latitude,
+      mosque.longitude,
+      mosque.displayName(isArabic: isArabic),
+    );
   }
 
   Future<bool> testToggleSilent({required bool isArabic}) async {

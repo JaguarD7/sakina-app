@@ -15,8 +15,8 @@ import 'hijri_service.dart';
 /// 3. Provides instant offline astronomical calculation via `adhan_dart` (with UTC date
 ///    normalization and the official Ramadan 120-minute Isha interval).
 class PrayerService {
-  static const double _kaabaLat = 21.4225241;
-  static const double _kaabaLng = 39.8261818;
+  static const double _kaabaLat = 21.422487;
+  static const double _kaabaLng = 39.826206;
 
   static const String _ummAlQuraNativeBase =
       'https://umqserv.kacst.gov.sa/api/v1/Prayer/GetPrayerByDuration';
@@ -315,14 +315,148 @@ class PrayerService {
     }
   }
 
-  /// Exact clockwise bearing from True North to the Kaaba (0–360°).
-  double qiblaBearing(double latitude, double longitude) {
-    final deg = Qibla.qibla(Coordinates(latitude, longitude));
-    return (deg + 360.0) % 360.0;
+  /// Computes exact ellipsoidal WGS-84 forward azimuth (deg) and distance (km)
+  /// to the verified center of the Holy Kaaba using Vincenty's inverse formula,
+  /// with spherical great-circle fallback if nearly antipodal.
+  ({double bearingDeg, double distanceKm}) _vincentyToKaaba(
+    double latitude,
+    double longitude,
+  ) {
+    const a = 6378137.0; // WGS-84 semi-major axis (m)
+    const f = 1.0 / 298.257223563; // WGS-84 flattening
+    const b = (1.0 - f) * a; // semi-minor axis (m)
+
+    final phi1 = _toRad(latitude);
+    final phi2 = _toRad(_kaabaLat);
+    final l = _toRad(_kaabaLng - longitude);
+
+    final u1 = math.atan((1.0 - f) * math.tan(phi1));
+    final u2 = math.atan((1.0 - f) * math.tan(phi2));
+    final sinU1 = math.sin(u1);
+    final cosU1 = math.cos(u1);
+    final sinU2 = math.sin(u2);
+    final cosU2 = math.cos(u2);
+
+    var lambda = l;
+    double sinSigma = 0;
+    double cosSigma = 0;
+    double sigma = 0;
+    double sinAlpha = 0;
+    double cosSqAlpha = 0;
+    double cos2SigmaM = 0;
+    double sinLambda = 0;
+    double cosLambda = 0;
+    var converged = false;
+
+    for (var i = 0; i < 100; i++) {
+      sinLambda = math.sin(lambda);
+      cosLambda = math.cos(lambda);
+      final t1 = cosU2 * sinLambda;
+      final t2 = cosU1 * sinU2 - sinU1 * cosU2 * cosLambda;
+      sinSigma = math.sqrt(t1 * t1 + t2 * t2);
+      if (sinSigma == 0.0) {
+        return (bearingDeg: 0.0, distanceKm: 0.0);
+      }
+      cosSigma = sinU1 * sinU2 + cosU1 * cosU2 * cosLambda;
+      sigma = math.atan2(sinSigma, cosSigma);
+      sinAlpha = (cosU1 * cosU2 * sinLambda) / sinSigma;
+      cosSqAlpha = 1.0 - sinAlpha * sinAlpha;
+      cos2SigmaM = cosSqAlpha == 0.0
+          ? 0.0
+          : cosSigma - (2.0 * sinU1 * sinU2) / cosSqAlpha;
+      final c = (f / 16.0) * cosSqAlpha * (4.0 + f * (4.0 - 3.0 * cosSqAlpha));
+      final lambdaPrev = lambda;
+      lambda = l +
+          (1.0 - c) *
+              f *
+              sinAlpha *
+              (sigma +
+                  c *
+                      sinSigma *
+                      (cos2SigmaM +
+                          c * cosSigma * (-1.0 + 2.0 * cos2SigmaM * cos2SigmaM)));
+      if ((lambda - lambdaPrev).abs() < 1e-12) {
+        converged = true;
+        break;
+      }
+    }
+
+    if (!converged) {
+      final deg = Qibla.qibla(Coordinates(latitude, longitude));
+      return (
+        bearingDeg: (deg + 360.0) % 360.0,
+        distanceKm: _haversineDistanceKm(latitude, longitude),
+      );
+    }
+
+    final uSq = cosSqAlpha * ((a * a - b * b) / (b * b));
+    final capA = 1.0 +
+        (uSq / 16384.0) *
+            (4096.0 + uSq * (-768.0 + uSq * (320.0 - 175.0 * uSq)));
+    final capB =
+        (uSq / 1024.0) * (256.0 + uSq * (-128.0 + uSq * (74.0 - 47.0 * uSq)));
+    final deltaSigma = capB *
+        sinSigma *
+        (cos2SigmaM +
+            (capB / 4.0) *
+                (cosSigma * (-1.0 + 2.0 * cos2SigmaM * cos2SigmaM) -
+                    (capB / 6.0) *
+                        cos2SigmaM *
+                        (-3.0 + 4.0 * sinSigma * sinSigma) *
+                        (-3.0 + 4.0 * cos2SigmaM * cos2SigmaM)));
+    final distMeters = b * capA * (sigma - deltaSigma);
+    final fwdAzRad = math.atan2(
+      cosU2 * sinLambda,
+      cosU1 * sinU2 - sinU1 * cosU2 * cosLambda,
+    );
+    final bearingDeg = (fwdAzRad * 180.0 / math.pi + 360.0) % 360.0;
+    return (bearingDeg: bearingDeg, distanceKm: distMeters / 1000.0);
   }
 
-  /// Great-circle Haversine distance to the Kaaba in kilometers.
+  /// Exact WGS-84 clockwise bearing from True North to the Kaaba (0–360°).
+  double qiblaBearing(double latitude, double longitude) {
+    return _vincentyToKaaba(latitude, longitude).bearingDeg;
+  }
+
+  /// Exact WGS-84 ellipsoidal distance to the Kaaba in kilometers.
   double distanceToKaabaKm(double latitude, double longitude) {
+    return _vincentyToKaaba(latitude, longitude).distanceKm;
+  }
+
+  /// Generates points along the initial geodesic ray toward the Kaaba for
+  /// plotting a crisp zero-magnetic-error Qibla line on satellite maps.
+  List<({double lat, double lng})> qiblaGeodesicRay(
+    double latitude,
+    double longitude, {
+    double lengthMeters = 250,
+    int steps = 8,
+  }) {
+    final bearingRad = _toRad(qiblaBearing(latitude, longitude));
+    final lat1 = _toRad(latitude);
+    final lng1 = _toRad(longitude);
+    const earthRadiusM = 6371008.8;
+    final pts = <({double lat, double lng})>[
+      (lat: latitude, lng: longitude),
+    ];
+    for (var i = 1; i <= steps; i++) {
+      final d = (lengthMeters * i / steps) / earthRadiusM;
+      final sinLat2 = math.sin(lat1) * math.cos(d) +
+          math.cos(lat1) * math.sin(d) * math.cos(bearingRad);
+      final lat2 = math.asin(sinLat2.clamp(-1.0, 1.0));
+      final lng2 = lng1 +
+          math.atan2(
+            math.sin(bearingRad) * math.sin(d) * math.cos(lat1),
+            math.cos(d) - math.sin(lat1) * math.sin(lat2),
+          );
+      pts.add((
+        lat: lat2 * 180.0 / math.pi,
+        lng: lng2 * 180.0 / math.pi,
+      ));
+    }
+    return pts;
+  }
+
+  double _haversineDistanceKm(double latitude, double longitude) {
     const earthRadiusKm = 6371.0;
     final dLat = _toRad(_kaabaLat - latitude);
     final dLon = _toRad(_kaabaLng - longitude);

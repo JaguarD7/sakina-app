@@ -136,17 +136,40 @@ void main() {
     }
   });
 
-  test('Qibla bearing is accurate for Riyadh and London', () {
+  test('WGS-84 Vincenty Qibla bearing is exact for major cities', () {
     final riyadhQibla = service.qiblaBearing(
       CityOption.riyadh.latitude,
       CityOption.riyadh.longitude,
     );
-    // Makkah is roughly WSW of Riyadh (~244°)
-    expect(riyadhQibla, inInclusiveRange(238, 250));
+    // Riyadh -> Kaaba ~244.6°
+    expect(riyadhQibla, inInclusiveRange(243.0, 246.5));
+
+    final jeddahQibla = service.qiblaBearing(21.4858, 39.1925);
+    // Jeddah -> Kaaba ~96.2°
+    expect(jeddahQibla, inInclusiveRange(94.5, 98.5));
+
+    final madinahQibla = service.qiblaBearing(24.4672, 39.6111);
+    // Madinah -> Kaaba ~176.2°
+    expect(madinahQibla, inInclusiveRange(174.5, 178.5));
 
     final londonQibla = service.qiblaBearing(51.5074, -0.1278);
-    // Makkah is SE of London (~119°)
-    expect(londonQibla, inInclusiveRange(115, 124));
+    // London -> Kaaba ~118.9°
+    expect(londonQibla, inInclusiveRange(117.5, 120.5));
+
+    final nyQibla = service.qiblaBearing(40.7128, -74.0060);
+    // New York -> Kaaba ~58.5°
+    expect(nyQibla, inInclusiveRange(57.0, 60.0));
+
+    final ray = service.qiblaGeodesicRay(
+      CityOption.riyadh.latitude,
+      CityOption.riyadh.longitude,
+      lengthMeters: 250,
+      steps: 8,
+    );
+    expect(ray.length, 9);
+    expect(ray.first.lat, closeTo(CityOption.riyadh.latitude, 1e-6));
+    expect(ray.last.lat, lessThan(CityOption.riyadh.latitude));
+    expect(ray.last.lng, lessThan(CityOption.riyadh.longitude));
   });
 
   test('Hijri date responds to manual day offset', () {

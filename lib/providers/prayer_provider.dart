@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:geolocator/geolocator.dart';
 
 import '../core/utils/arabic_utils.dart';
+import '../data/models/mosque_models.dart';
 import '../data/models/prayer_models.dart';
 import '../services/hijri_service.dart';
 import '../services/location_service.dart';
@@ -24,14 +26,21 @@ class PrayerProvider extends ChangeNotifier {
 
   double _latitude = CityOption.defaultCity.latitude;
   double _longitude = CityOption.defaultCity.longitude;
+  double _altitude = 0.0;
+  double? _gpsAccuracyMeters;
   String _cityNameAr = CityOption.defaultCity.nameAr;
   String _cityNameEn = CityOption.defaultCity.nameEn;
   bool _isGpsLocation = false;
+  bool _autoLocation = true;
   bool _isRefreshing = false;
 
   late DayPrayerSchedule _schedule;
   DateTime _now = DateTime.now();
   Timer? _ticker;
+  StreamSubscription<Position>? _positionSub;
+  DateTime? _lastAutoRefreshAt;
+  double? _lastGeocodedLat;
+  double? _lastGeocodedLng;
   int _lastSyncedMinute = -1;
   String? _triggeredPrayerKey;
 
@@ -48,14 +57,20 @@ class PrayerProvider extends ChangeNotifier {
     unawaited(_notificationService.requestPermissions());
     _initSchedule();
     _startTicker();
+    if (_autoLocation) {
+      unawaited(autoRefreshLocationIfNeeded(requestPermission: false));
+    }
   }
 
   double get latitude => _latitude;
   double get longitude => _longitude;
+  double get altitude => _altitude;
+  double? get gpsAccuracyMeters => _gpsAccuracyMeters;
   String get cityNameAr => _cityNameAr;
   String get cityNameEn => _cityNameEn;
   String cityName({required bool isArabic}) => isArabic ? _cityNameAr : _cityNameEn;
   bool get isGpsLocation => _isGpsLocation;
+  bool get autoLocation => _autoLocation;
   bool get isRefreshing => _isRefreshing;
   DayPrayerSchedule get schedule => _schedule;
   DateTime get now => _now;
@@ -70,6 +85,17 @@ class PrayerProvider extends ChangeNotifier {
   double get qiblaBearing => _prayerService.qiblaBearing(_latitude, _longitude);
   double get distanceToKaabaKm =>
       _prayerService.distanceToKaabaKm(_latitude, _longitude);
+
+  List<({double lat, double lng})> qiblaGeodesicRay({
+    double lengthMeters = 250,
+    int steps = 8,
+  }) =>
+      _prayerService.qiblaGeodesicRay(
+        _latitude,
+        _longitude,
+        lengthMeters: lengthMeters,
+        steps: steps,
+      );
 
   String hijriDateFormatted({required bool isArabic}) =>
       HijriService.formatHijri(
@@ -87,9 +113,15 @@ class PrayerProvider extends ChangeNotifier {
         .toDouble();
     _longitude = (box.get('lng', defaultValue: CityOption.defaultCity.longitude) as num)
         .toDouble();
+    _altitude = (box.get('alt', defaultValue: 0.0) as num).toDouble();
     _cityNameAr = box.get('cityAr', defaultValue: CityOption.defaultCity.nameAr) as String;
     _cityNameEn = box.get('cityEn', defaultValue: CityOption.defaultCity.nameEn) as String;
     _isGpsLocation = box.get('isGps', defaultValue: false) as bool;
+    _autoLocation = box.get('autoLocation', defaultValue: true) as bool;
+    if (_isGpsLocation) {
+      _lastGeocodedLat = _latitude;
+      _lastGeocodedLng = _longitude;
+    }
   }
 
   String _cacheKey(DateTime date) {
@@ -209,10 +241,137 @@ class PrayerProvider extends ChangeNotifier {
     }
   }
 
+  /// Automatically refreshes GPS coordinates and updates city, Qibla, and Umm Al-Qura
+  /// schedules when the user travels or resumes the app.
+  Future<bool> autoRefreshLocationIfNeeded({
+    bool requestPermission = false,
+    bool force = false,
+  }) async {
+    if (!_autoLocation && !force) return false;
+    if (_isRefreshing) return false;
+    final now = DateTime.now();
+    if (!force &&
+        _lastAutoRefreshAt != null &&
+        now.difference(_lastAutoRefreshAt!) < const Duration(seconds: 30)) {
+      return false;
+    }
+
+    _lastAutoRefreshAt = now;
+    try {
+      final resolved = await _locationService.detectCurrentLocation(
+        requestPermissionIfDenied: requestPermission,
+      );
+      if (resolved == null) return false;
+
+      final movedMeters = MosqueGeofenceEvaluator.distanceMeters(
+        _latitude,
+        _longitude,
+        resolved.latitude,
+        resolved.longitude,
+      );
+      final cityChanged = resolved.cityNameAr != _cityNameAr ||
+          resolved.cityNameEn != _cityNameEn;
+
+      _latitude = resolved.latitude;
+      _longitude = resolved.longitude;
+      _altitude = resolved.altitude;
+      _gpsAccuracyMeters = resolved.accuracyMeters;
+      final wasGps = _isGpsLocation;
+      _isGpsLocation = true;
+
+      if (!wasGps || movedMeters > 500.0 || cityChanged || force) {
+        _cityNameAr = resolved.cityNameAr;
+        _cityNameEn = resolved.cityNameEn;
+        _lastGeocodedLat = resolved.latitude;
+        _lastGeocodedLng = resolved.longitude;
+        await _persistLocation();
+        _schedule = _computeOffline();
+        notifyListeners();
+        await _syncWidgetAndAlerts(rescheduleAlerts: true);
+        unawaited(_refreshFromApi());
+      } else {
+        await _persistLocation();
+        notifyListeners();
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Starts live high-accuracy GPS streaming while viewing Prayer/Qibla so
+  /// Qibla bearing & city region stay millimeter-accurate while traveling.
+  void startLiveQiblaLocationTracking() {
+    if (!_autoLocation || _positionSub != null) return;
+    try {
+      _positionSub = _locationService
+          .watchHighAccuracyPosition(distanceFilterMeters: 10)
+          .listen(
+        (pos) async {
+          if (!_autoLocation) return;
+          _latitude = pos.latitude;
+          _longitude = pos.longitude;
+          _altitude = pos.altitude;
+          _gpsAccuracyMeters = pos.accuracy;
+          _isGpsLocation = true;
+
+          final refLat = _lastGeocodedLat;
+          final refLng = _lastGeocodedLng;
+          final movedSinceGeocode = (refLat == null || refLng == null)
+              ? double.infinity
+              : MosqueGeofenceEvaluator.distanceMeters(
+                  refLat,
+                  refLng,
+                  pos.latitude,
+                  pos.longitude,
+                );
+
+          if (movedSinceGeocode > 1500.0) {
+            _lastGeocodedLat = pos.latitude;
+            _lastGeocodedLng = pos.longitude;
+            final names = await _locationService.reverseGeocode(
+              pos.latitude,
+              pos.longitude,
+            );
+            _cityNameAr = names.ar;
+            _cityNameEn = names.en;
+            await _persistLocation();
+            _schedule = _computeOffline();
+            notifyListeners();
+            await _syncWidgetAndAlerts(rescheduleAlerts: true);
+            unawaited(_refreshFromApi());
+          } else {
+            notifyListeners();
+          }
+        },
+        onError: (_) {},
+      );
+    } catch (_) {}
+  }
+
+  void stopLiveQiblaLocationTracking() {
+    _positionSub?.cancel();
+    _positionSub = null;
+  }
+
+  Future<void> setAutoLocation(bool enabled) async {
+    _autoLocation = enabled;
+    await _storage.settingsBox.put('autoLocation', enabled);
+    if (enabled) {
+      await autoRefreshLocationIfNeeded(requestPermission: true, force: true);
+      startLiveQiblaLocationTracking();
+    } else {
+      stopLiveQiblaLocationTracking();
+    }
+    notifyListeners();
+  }
+
   Future<bool> refreshLocationWithGps() async {
     _isRefreshing = true;
     notifyListeners();
-    final resolved = await _locationService.detectCurrentLocation();
+    final resolved = await _locationService.detectCurrentLocation(
+      requestPermissionIfDenied: true,
+    );
     _isRefreshing = false;
 
     if (resolved == null) {
@@ -220,23 +379,33 @@ class PrayerProvider extends ChangeNotifier {
       return false;
     }
 
+    _autoLocation = true;
     _latitude = resolved.latitude;
     _longitude = resolved.longitude;
+    _altitude = resolved.altitude;
+    _gpsAccuracyMeters = resolved.accuracyMeters;
     _cityNameAr = resolved.cityNameAr;
     _cityNameEn = resolved.cityNameEn;
     _isGpsLocation = true;
+    _lastGeocodedLat = resolved.latitude;
+    _lastGeocodedLng = resolved.longitude;
 
     await _persistLocation();
     _schedule = _computeOffline();
     notifyListeners();
     await _syncWidgetAndAlerts(rescheduleAlerts: true);
     await _refreshFromApi();
+    startLiveQiblaLocationTracking();
     return true;
   }
 
   Future<void> selectCity(CityOption city) async {
+    _autoLocation = false;
+    stopLiveQiblaLocationTracking();
     _latitude = city.latitude;
     _longitude = city.longitude;
+    _altitude = 0.0;
+    _gpsAccuracyMeters = null;
     _cityNameAr = city.nameAr;
     _cityNameEn = city.nameEn;
     _isGpsLocation = false;
@@ -259,9 +428,11 @@ class PrayerProvider extends ChangeNotifier {
     await Future.wait([
       box.put('lat', _latitude),
       box.put('lng', _longitude),
+      box.put('alt', _altitude),
       box.put('cityAr', _cityNameAr),
       box.put('cityEn', _cityNameEn),
       box.put('isGps', _isGpsLocation),
+      box.put('autoLocation', _autoLocation),
     ]);
   }
 
@@ -291,6 +462,7 @@ class PrayerProvider extends ChangeNotifier {
   @override
   void dispose() {
     _ticker?.cancel();
+    stopLiveQiblaLocationTracking();
     super.dispose();
   }
 }

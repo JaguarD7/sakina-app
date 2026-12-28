@@ -103,6 +103,40 @@ class MosqueSilentHandler(private val context: Context) : MethodChannel.MethodCa
                 MosqueMonitorService.refreshNotification(context)
                 result.success(ok)
             }
+            "openExternalMap" -> {
+                val lat = call.argument<Double>("lat") ?: 0.0
+                val lng = call.argument<Double>("lng") ?: 0.0
+                val label = call.argument<String>("label") ?: "مسجد"
+                try {
+                    val encoded = Uri.encode(label)
+                    val geoUri = Uri.parse("geo:$lat,$lng?q=$lat,$lng($encoded)")
+                    val mapIntent = Intent(Intent.ACTION_VIEW, geoUri).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    if (mapIntent.resolveActivity(context.packageManager) != null) {
+                        context.startActivity(mapIntent)
+                        result.success(true)
+                    } else {
+                        val webUri = Uri.parse("https://maps.google.com/?q=$lat,$lng")
+                        val webIntent = Intent(Intent.ACTION_VIEW, webUri).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        context.startActivity(webIntent)
+                        result.success(true)
+                    }
+                } catch (_: Exception) {
+                    try {
+                        val webUri = Uri.parse("https://maps.google.com/?q=$lat,$lng")
+                        val webIntent = Intent(Intent.ACTION_VIEW, webUri).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        context.startActivity(webIntent)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("OPEN_MAP_ERR", e.message, null)
+                    }
+                }
+            }
             else -> result.notImplemented()
         }
     }

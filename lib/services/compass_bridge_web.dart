@@ -5,11 +5,17 @@ class CompassReading {
   final double heading;
   final int accuracy;
   final bool fused;
+  final double declinationDeg;
+  final double fieldStrengthUt;
+  final double tiltDeg;
 
   const CompassReading({
     required this.heading,
     this.accuracy = 3,
     this.fused = true,
+    this.declinationDeg = 0.0,
+    this.fieldStrengthUt = 45.0,
+    this.tiltDeg = 0.0,
   });
 }
 
@@ -45,6 +51,7 @@ class CompassBridge {
   static Stream<CompassReading> stream({
     required double latitude,
     required double longitude,
+    double altitude = 0.0,
   }) {
     final js = _sakinaCompass;
     if (js == null) return const Stream.empty();

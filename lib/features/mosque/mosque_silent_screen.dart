@@ -13,6 +13,9 @@ import '../../data/models/mosque_models.dart';
 import '../../providers/mosque_provider.dart';
 import '../../providers/prayer_provider.dart';
 import '../../providers/settings_provider.dart';
+import 'mosque_map_editor_screen.dart';
+
+enum _MosqueMapLayer { streets, satellite, clean }
 
 class MosqueSilentScreen extends StatefulWidget {
   const MosqueSilentScreen({super.key});
@@ -36,6 +39,9 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
   final MapController _mapController = MapController();
   final ScrollController _scrollController = ScrollController();
   MosquePlace? _selectedMosque;
+  _MosqueMapLayer _mapLayer = _MosqueMapLayer.streets;
+  LatLng? _currentMapCenter;
+  bool _showSearchThisArea = false;
   bool _mapReady = false;
   bool _hasCenteredOnUser = false;
 
@@ -76,7 +82,7 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
     if (!_mapReady) return;
     try {
       final cam = _mapController.camera;
-      final nextZoom = (cam.zoom + delta).clamp(4.0, 19.0);
+      final nextZoom = (cam.zoom + delta).clamp(4.0, 20.0);
       _mapController.move(cam.center, nextZoom);
     } catch (_) {}
   }
@@ -84,7 +90,10 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
   void _focusOnMosque(MosquePlace mosquePlace) {
     HapticFeedback.selectionClick();
     setState(() => _selectedMosque = mosquePlace);
-    _moveMap(LatLng(mosquePlace.latitude, mosquePlace.longitude), 17.5);
+    _moveMap(
+      LatLng(mosquePlace.latitude, mosquePlace.longitude),
+      mosquePlace.hasPolygon ? 18.2 : 17.5,
+    );
     if (_scrollController.hasClients && _scrollController.offset > 280) {
       _scrollController.animateTo(
         260,
@@ -94,14 +103,98 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
     }
   }
 
+  Future<void> _openMapEditor(
+    MosqueProvider mosque,
+    PrayerProvider prayer, {
+    MosquePlace? existing,
+  }) async {
+    final startCenter = existing != null
+        ? LatLng(existing.latitude, existing.longitude)
+        : (_currentMapCenter ??
+            (mosque.userLat != null && mosque.userLng != null
+                ? LatLng(mosque.userLat!, mosque.userLng!)
+                : LatLng(prayer.latitude, prayer.longitude)));
+    final userLoc = mosque.userLat != null && mosque.userLng != null
+        ? LatLng(mosque.userLat!, mosque.userLng!)
+        : null;
+
+    final saved = await Navigator.of(context).push<MosquePlace>(
+      MaterialPageRoute<MosquePlace>(
+        builder: (_) => MosqueMapEditorScreen(
+          initialCenter: startCenter,
+          userLocation: userLoc,
+          existingMosque: existing,
+        ),
+      ),
+    );
+    if (saved == null || !mounted) return;
+    await mosque.saveCustomMosque(saved);
+    if (!mounted) return;
+    _focusOnMosque(saved);
+    final isAr = context.read<SettingsProvider>().isArabic;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          isAr
+              ? 'تم حفظ «${saved.nameAr}» (${saved.hasPolygon ? 'زوايا مضلّع' : 'دائرة ${ArabicUtils.formatInt(saved.effectiveRadius(mosque.radiusMeters).round())} م'})'
+              : 'Saved "${saved.nameEn}" (${saved.hasPolygon ? 'Polygon zone' : '${saved.effectiveRadius(mosque.radiusMeters).round()} m circle'})',
+        ),
+      ),
+    );
+  }
+
+  void _onMapPositionChanged(
+    MapCamera camera,
+    bool hasGesture,
+    MosqueProvider mosque,
+  ) {
+    _currentMapCenter = camera.center;
+    if (!hasGesture) return;
+    final refLat = mosque.lastScanLat ?? mosque.userLat;
+    final refLng = mosque.lastScanLng ?? mosque.userLng;
+    if (refLat == null || refLng == null) {
+      if (!_showSearchThisArea && mounted) {
+        setState(() => _showSearchThisArea = true);
+      }
+      return;
+    }
+    final dist = MosqueGeofenceEvaluator.distanceMeters(
+      camera.center.latitude,
+      camera.center.longitude,
+      refLat,
+      refLng,
+    );
+    final shouldShow = dist > 600.0;
+    if (shouldShow != _showSearchThisArea && mounted) {
+      setState(() => _showSearchThisArea = shouldShow);
+    }
+  }
+
   String _formatDistance(double? meters, bool isAr) {
     if (meters == null) return isAr ? 'غير محدّد' : 'Unknown';
+    if (meters < 1.0) return isAr ? 'داخل المسجد' : 'Inside mosque';
     if (meters < 1000) {
       final rounded = meters.round();
       return isAr ? '${ArabicUtils.formatInt(rounded)} م' : '$rounded m';
     }
     final km = (meters / 1000.0).toStringAsFixed(1);
     return isAr ? '$km كم' : '$km km';
+  }
+
+  String _sourceLabel(MosquePlace m, bool isAr) {
+    if (m.isCustom) {
+      return m.hasPolygon
+          ? (isAr ? 'مضلّع يدوي' : 'Custom Polygon')
+          : (isAr ? 'محدد يدوياً' : 'Custom Pin');
+    }
+    switch (m.source) {
+      case 'esri':
+        return isAr ? 'خرائط عالمية' : 'Global Maps';
+      case 'merged':
+        return isAr ? 'مؤكّد من مصدرين' : 'Verified (2 sources)';
+      default:
+        return isAr ? 'خريطة مفتوحة' : 'OpenStreetMap';
+    }
   }
 
   String _errorMessage(String? code, bool isAr) {
@@ -116,8 +209,8 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
             : 'Location permission denied — enable it in app settings.';
       case 'no_mosques_found':
         return isAr
-            ? 'لم يتم العثور على مساجد ضمن ٢ كم — يمكنك حفظ مسجدك يدوياً.'
-            : 'No mosques found within 2 km — you can save yours manually.';
+            ? 'لم يتم العثور على مساجد ضمن ٣ كم — يمكنك تحديد مسجدك يدوياً على الخريطة.'
+            : 'No mosques found within 3 km — outline yours manually on the map.';
       default:
         return isAr
             ? 'تعذّر تحديث بيانات المساجد حالياً — حاول مرة أخرى.'
@@ -234,6 +327,8 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
     final textColor = isDark ? AppColors.nightText : AppColors.darkCharcoal;
     final mutedColor = isDark ? AppColors.nightMuted : AppColors.mutedOlive;
     final mosques = mosque.allMosques;
+    final polygonMosques = mosques.where((m) => m.hasPolygon).toList();
+    final circleMosques = mosques.where((m) => !m.hasPolygon).toList();
 
     final hasUserGps = mosque.userLat != null && mosque.userLng != null;
     final initialCenter = hasUserGps
@@ -401,8 +496,8 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
                 const SizedBox(height: 12),
                 Text(
                   isAr
-                      ? 'يتعرّف سكينة على المساجد القريبة من الخرائط تلقائياً، ويكتم الجوال بالكامل فور دخولك نطاق المسجد ثم يعيد الصوت تلقائياً بعد مغادرتك.'
-                      : 'Sakina automatically detects nearby mosques from maps, silences your entire phone on entry, and restores sound after you leave.',
+                      ? 'يبحث سكينة عن المساجد من مصدرين عالميين (الخرائط التجارية + الخرائط المفتوحة)، ويمكنك رسم حدود أي مسجد بالزوايا أو الدائرة بنفسك.'
+                      : 'Sakina searches both commercial global POIs and OpenStreetMap, and lets you outline any mosque manually by corners or circle.',
                   style: const TextStyle(
                     fontSize: 12.5,
                     height: 1.5,
@@ -488,9 +583,9 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
 
           const SizedBox(height: 18),
 
-          // Real Interactive OpenStreetMap
+          // Multi-layer Interactive Map (Sakina Map)
           _SectionTitle(
-            title: isAr ? 'خريطة المساجد القريبة' : 'Nearby Mosques Map',
+            title: isAr ? 'خريطة سكينة للمساجد' : 'Sakina Mosque Map',
             color: titleColor,
             trailing: TextButton.icon(
               onPressed: mosque.isScanning
@@ -502,6 +597,7 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
                       if (ok &&
                           mosque.userLat != null &&
                           mosque.userLng != null) {
+                        setState(() => _showSearchThisArea = false);
                         _moveMap(
                           LatLng(mosque.userLat!, mosque.userLng!),
                           15.8,
@@ -531,6 +627,41 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
             ),
           ),
           const SizedBox(height: 8),
+
+          // Map Layer Switcher Pills
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _LayerChip(
+                  label: isAr ? 'شوارع' : 'Streets',
+                  icon: Icons.map_outlined,
+                  selected: _mapLayer == _MosqueMapLayer.streets,
+                  isDark: isDark,
+                  onTap: () => setState(() => _mapLayer = _MosqueMapLayer.streets),
+                ),
+                const SizedBox(width: 8),
+                _LayerChip(
+                  label: isAr ? 'قمر صناعي HD' : 'Satellite HD',
+                  icon: Icons.satellite_alt_rounded,
+                  selected: _mapLayer == _MosqueMapLayer.satellite,
+                  isDark: isDark,
+                  onTap: () =>
+                      setState(() => _mapLayer = _MosqueMapLayer.satellite),
+                ),
+                const SizedBox(width: 8),
+                _LayerChip(
+                  label: isAr ? 'سكينة هادئ' : 'Sakina Clean',
+                  icon: Icons.layers_outlined,
+                  selected: _mapLayer == _MosqueMapLayer.clean,
+                  isDark: isDark,
+                  onTap: () => setState(() => _mapLayer = _MosqueMapLayer.clean),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+
           SakinaCard(
             padding: const EdgeInsets.all(10),
             borderRadius: 22,
@@ -539,7 +670,7 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(18),
                   child: SizedBox(
-                    height: 320,
+                    height: 340,
                     width: double.infinity,
                     child: Stack(
                       children: [
@@ -549,11 +680,13 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
                             initialCenter: initialCenter,
                             initialZoom: hasUserGps ? 15.8 : 13.5,
                             minZoom: 4,
-                            maxZoom: 19,
+                            maxZoom: 20,
                             onMapReady: () {
                               if (!mounted) return;
                               setState(() => _mapReady = true);
                             },
+                            onPositionChanged: (cam, hasGesture) =>
+                                _onMapPositionChanged(cam, hasGesture, mosque),
                             onTap: (_, _) {
                               if (_selectedMosque != null) {
                                 setState(() => _selectedMosque = null);
@@ -561,25 +694,78 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
                             },
                           ),
                           children: [
-                            TileLayer(
-                              urlTemplate:
-                                  'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                              userAgentPackageName: 'com.sakina.app.sakina',
-                              tileBuilder: isDark
-                                  ? (context, tileWidget, tile) =>
-                                      ColorFiltered(
-                                        colorFilter: _darkMapTileFilter,
-                                        child: tileWidget,
-                                      )
-                                  : null,
-                            ),
-                            // Real-world meter-scaled silent zone circles
-                            if (mosques.isNotEmpty)
-                              CircleLayer(
-                                circles: mosques.map((m) {
+                            if (_mapLayer == _MosqueMapLayer.satellite) ...[
+                              TileLayer(
+                                urlTemplate:
+                                    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+                                userAgentPackageName: 'com.sakina.app.sakina',
+                                maxNativeZoom: 19,
+                              ),
+                              TileLayer(
+                                urlTemplate:
+                                    'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+                                userAgentPackageName: 'com.sakina.app.sakina',
+                                maxNativeZoom: 19,
+                              ),
+                            ] else if (_mapLayer == _MosqueMapLayer.streets)
+                              TileLayer(
+                                urlTemplate:
+                                    'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                                userAgentPackageName: 'com.sakina.app.sakina',
+                                tileBuilder: isDark
+                                    ? (context, tileWidget, tile) =>
+                                        ColorFiltered(
+                                          colorFilter: _darkMapTileFilter,
+                                          child: tileWidget,
+                                        )
+                                    : null,
+                              )
+                            else
+                              TileLayer(
+                                urlTemplate: isDark
+                                    ? 'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'
+                                    : 'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+                                userAgentPackageName: 'com.sakina.app.sakina',
+                              ),
+
+                            // User-drawn Polygon Mosque Zones
+                            if (polygonMosques.isNotEmpty)
+                              PolygonLayer(
+                                polygons: polygonMosques.map((m) {
                                   final dist = mosque.distanceTo(m);
                                   final inside = dist != null &&
-                                      dist <= mosque.radiusMeters;
+                                      dist <=
+                                          MosqueGeofenceEvaluator
+                                              .polygonEdgeBufferMeters;
+                                  final isSelected =
+                                      _selectedMosque?.id == m.id;
+                                  final baseColor = inside
+                                      ? AppColors.successEmerald
+                                      : AppColors.mutedChampagneGold;
+                                  return Polygon(
+                                    points: m.polygon
+                                        .map((p) => LatLng(p.lat, p.lng))
+                                        .toList(),
+                                    color: baseColor.withValues(
+                                      alpha: isSelected ? 0.34 : 0.22,
+                                    ),
+                                    borderColor: baseColor.withValues(
+                                      alpha: isSelected ? 0.98 : 0.85,
+                                    ),
+                                    borderStrokeWidth: isSelected ? 2.8 : 2.0,
+                                  );
+                                }).toList(),
+                              ),
+
+                            // Real-world meter-scaled circular silent zones
+                            if (circleMosques.isNotEmpty)
+                              CircleLayer(
+                                circles: circleMosques.map((m) {
+                                  final effRadius =
+                                      m.effectiveRadius(mosque.radiusMeters);
+                                  final dist = mosque.distanceTo(m);
+                                  final inside =
+                                      dist != null && dist <= effRadius;
                                   final isSelected =
                                       _selectedMosque?.id == m.id;
                                   final baseColor = inside
@@ -589,7 +775,7 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
                                           : AppColors.sandWarmGold);
                                   return CircleMarker(
                                     point: LatLng(m.latitude, m.longitude),
-                                    radius: mosque.radiusMeters.toDouble(),
+                                    radius: effRadius,
                                     useRadiusInMeter: true,
                                     color: baseColor.withValues(
                                       alpha: isSelected ? 0.30 : 0.18,
@@ -601,12 +787,20 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
                                   );
                                 }).toList(),
                               ),
+
                             MarkerLayer(
                               markers: [
                                 ...mosques.map((m) {
                                   final dist = mosque.distanceTo(m);
-                                  final inside = dist != null &&
-                                      dist <= mosque.radiusMeters;
+                                  final inside = m.hasPolygon
+                                      ? (dist != null &&
+                                          dist <=
+                                              MosqueGeofenceEvaluator
+                                                  .polygonEdgeBufferMeters)
+                                      : (dist != null &&
+                                          dist <=
+                                              m.effectiveRadius(
+                                                  mosque.radiusMeters));
                                   final isSelected =
                                       _selectedMosque?.id == m.id;
                                   final pinColor = inside
@@ -643,9 +837,11 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
                                           ],
                                         ),
                                         child: Icon(
-                                          m.isCustom
-                                              ? Icons.bookmark_rounded
-                                              : Icons.mosque_rounded,
+                                          m.hasPolygon
+                                              ? Icons.pentagon_rounded
+                                              : (m.isCustom
+                                                  ? Icons.bookmark_rounded
+                                                  : Icons.mosque_rounded),
                                           color: (!inside &&
                                                   !m.isCustom &&
                                                   isDark)
@@ -697,6 +893,85 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
                             ),
                           ],
                         ),
+
+                        // "Search This Area" Floating Pill
+                        if (_showSearchThisArea && _currentMapCenter != null)
+                          Positioned(
+                            top: 10,
+                            left: 0,
+                            right: 0,
+                            child: Center(
+                              child: Material(
+                                color: AppColors.deepForestOliveDark
+                                    .withValues(alpha: 0.92),
+                                borderRadius: BorderRadius.circular(24),
+                                elevation: 4,
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(24),
+                                  onTap: mosque.isScanning
+                                      ? null
+                                      : () async {
+                                          HapticFeedback.lightImpact();
+                                          final c = _currentMapCenter!;
+                                          final ok =
+                                              await mosque.scanAreaMosques(
+                                            latitude: c.latitude,
+                                            longitude: c.longitude,
+                                          );
+                                          if (!mounted) return;
+                                          setState(() =>
+                                              _showSearchThisArea = false);
+                                          if (!ok && context.mounted) {
+                                            ScaffoldMessenger.of(context)
+                                                .showSnackBar(
+                                              SnackBar(
+                                                content: Text(_errorMessage(
+                                                    mosque.lastError, isAr)),
+                                              ),
+                                            );
+                                          }
+                                        },
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 7,
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (mosque.isScanning)
+                                          const SizedBox(
+                                            width: 13,
+                                            height: 13,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: AppColors.goldLight,
+                                            ),
+                                          )
+                                        else
+                                          const Icon(
+                                            Icons.search_rounded,
+                                            size: 16,
+                                            color: AppColors.goldLight,
+                                          ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          isAr
+                                              ? 'ابحث عن المساجد هنا'
+                                              : 'Search this area',
+                                          style: const TextStyle(
+                                            color: AppColors.goldLight,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
 
                         // Map Zoom & Recenter Overlay Controls
                         PositionedDirectional(
@@ -771,7 +1046,11 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
-                              '© OpenStreetMap',
+                              _mapLayer == _MosqueMapLayer.satellite
+                                  ? '© Esri Imagery'
+                                  : (_mapLayer == _MosqueMapLayer.clean
+                                      ? '© CARTO • OSM'
+                                      : '© OpenStreetMap'),
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w600,
@@ -789,16 +1068,51 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
                             bottom: 28,
                             child: _SelectedMosqueCard(
                               mosque: _selectedMosque!,
+                              sourceLabel:
+                                  _sourceLabel(_selectedMosque!, isAr),
                               distanceText: _formatDistance(
                                 mosque.distanceTo(_selectedMosque!),
                                 isAr,
                               ),
-                              isInside: (mosque.distanceTo(_selectedMosque!) ??
-                                      double.infinity) <=
-                                  mosque.radiusMeters,
-                              radiusMeters: mosque.radiusMeters,
+                              isInside: _selectedMosque!.hasPolygon
+                                  ? ((mosque.distanceTo(_selectedMosque!) ??
+                                          double.infinity) <=
+                                      MosqueGeofenceEvaluator
+                                          .polygonEdgeBufferMeters)
+                                  : ((mosque.distanceTo(_selectedMosque!) ??
+                                          double.infinity) <=
+                                      _selectedMosque!
+                                          .effectiveRadius(mosque.radiusMeters)),
+                              radiusMeters: _selectedMosque!
+                                  .effectiveRadius(mosque.radiusMeters)
+                                  .round(),
                               isAr: isAr,
                               isDark: isDark,
+                              onEdit: _selectedMosque!.isCustom
+                                  ? () => _openMapEditor(
+                                        mosque,
+                                        prayer,
+                                        existing: _selectedMosque,
+                                      )
+                                  : null,
+                              onOpenGoogleMaps: () async {
+                                final m = _selectedMosque!;
+                                final ok = await mosque.openInGoogleMaps(
+                                  m,
+                                  isArabic: isAr,
+                                );
+                                if (!ok && context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        isAr
+                                            ? 'الإحداثيات: ${m.latitude.toStringAsFixed(5)}, ${m.longitude.toStringAsFixed(5)}'
+                                            : 'Coords: ${m.latitude.toStringAsFixed(5)}, ${m.longitude.toStringAsFixed(5)}',
+                                      ),
+                                    ),
+                                  );
+                                }
+                              },
                               onClose: () =>
                                   setState(() => _selectedMosque = null),
                             ),
@@ -811,16 +1125,42 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
                 Text(
                   mosques.isEmpty
                       ? (isAr
-                          ? 'اضغط «تحديث الخريطة» لإظهار المساجد القريبة ودوائر الكتم الحقيقية على الخريطة'
-                          : 'Tap "Scan Now" to show nearby mosques and true-scale silent zones on the map')
+                          ? 'اضغط «تحديث الخريطة» للبحث في المصادر العالمية والمفتوحة، أو حدّد مسجدك يدوياً على الخريطة.'
+                          : 'Tap "Scan Now" to search global & open maps, or outline your mosque manually.')
                       : (isAr
-                          ? 'تم رصد ${ArabicUtils.formatInt(mosques.length)} مسجد • الدائرة تمثل نطاق الكتم الفعلي (${ArabicUtils.formatInt(mosque.radiusMeters)} م)'
-                          : '${mosques.length} mosque(s) tracked • Circles show real silent zone (${mosque.radiusMeters} m)'),
+                          ? 'تم رصد ${ArabicUtils.formatInt(mosques.length)} مسجد (مصادر مزدوجة) • اضغط على أي مسجد للتأكيد عبر قوقل ماب أو التعديل'
+                          : '${mosques.length} mosque(s) tracked (dual-source) • Tap any mosque to verify in Google Maps or edit'),
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 11.8,
                     color: mutedColor,
                     fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: isDark
+                          ? AppColors.goldLight
+                          : AppColors.deepForestOlive,
+                      foregroundColor: isDark
+                          ? AppColors.deepForestOliveDark
+                          : AppColors.goldLight,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    onPressed: () => _openMapEditor(mosque, prayer),
+                    icon: const Icon(Icons.pentagon_outlined, size: 19),
+                    label: Text(
+                      isAr
+                          ? 'تحديد مسجد على الخريطة (زوايا أو دائرة)'
+                          : 'Outline Mosque on Map (Corners or Circle)',
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
                   ),
                 ),
               ],
@@ -894,8 +1234,8 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
                 const SizedBox(height: 12),
                 Text(
                   isAr
-                      ? 'نطاق التفعيل التلقائي (${ArabicUtils.formatInt(mosque.radiusMeters)} متر)'
-                      : 'Trigger Radius (${mosque.radiusMeters} m)',
+                      ? 'النطاق الافتراضي للمساجد المكتشفة (${ArabicUtils.formatInt(mosque.radiusMeters)} متر)'
+                      : 'Default Radius for Auto Mosques (${mosque.radiusMeters} m)',
                   style:
                       TextStyle(fontWeight: FontWeight.w700, color: textColor),
                 ),
@@ -948,7 +1288,7 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
                           size: 18,
                         ),
                         label: Text(
-                          isAr ? 'حفظ موقعي كمسجد' : 'Save This Mosque',
+                          isAr ? 'حفظ موقعي' : 'Save Current Spot',
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                       ),
@@ -1027,8 +1367,8 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
                   const SizedBox(height: 8),
                   Text(
                     isAr
-                        ? 'لا توجد مساجد محفوظة بعد. اضغط «تحديث الخريطة» أو أضف موقعك الحالي.'
-                        : 'No mosques tracked yet. Tap "Scan Now" or save your current location.',
+                        ? 'لا توجد مساجد محفوظة بعد. اضغط «تحديث الخريطة» أو حدّد مسجداً بالزوايا أو الدائرة.'
+                        : 'No mosques tracked yet. Tap "Scan Now" or outline one on the map.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: mutedColor, fontSize: 13),
                   ),
@@ -1047,7 +1387,12 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
                 itemBuilder: (_, i) {
                   final m = mosques[i];
                   final dist = mosque.distanceTo(m);
-                  final inside = dist != null && dist <= mosque.radiusMeters;
+                  final inside = m.hasPolygon
+                      ? (dist != null &&
+                          dist <=
+                              MosqueGeofenceEvaluator.polygonEdgeBufferMeters)
+                      : (dist != null &&
+                          dist <= m.effectiveRadius(mosque.radiusMeters));
                   final isSelected = _selectedMosque?.id == m.id;
                   return ListTile(
                     selected: isSelected,
@@ -1065,9 +1410,11 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Icon(
-                        m.isCustom
-                            ? Icons.bookmark_rounded
-                            : Icons.mosque_rounded,
+                        m.hasPolygon
+                            ? Icons.pentagon_outlined
+                            : (m.isCustom
+                                ? Icons.bookmark_rounded
+                                : Icons.mosque_rounded),
                         color: inside
                             ? AppColors.mutedChampagneGold
                             : titleColor,
@@ -1084,22 +1431,43 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
                       ),
                     ),
                     subtitle: Text(
-                      '${_formatDistance(dist, isAr)}${m.isCustom ? (isAr ? ' • مضاف يدوياً' : ' • Saved manually') : (isAr ? ' • اضغط لعرضه على الخريطة' : ' • Tap to view on map')}',
+                      '${_formatDistance(dist, isAr)} • ${_sourceLabel(m, isAr)}${m.customRadiusMeters != null && !m.hasPolygon ? ' (${ArabicUtils.formatInt(m.customRadiusMeters!.round())} م)' : ''}',
                       style: TextStyle(fontSize: 12, color: mutedColor),
                     ),
                     trailing: m.isCustom
-                        ? IconButton(
-                            tooltip: isAr ? 'حذف' : 'Remove',
-                            icon: const Icon(
-                              Icons.delete_outline_rounded,
-                              color: AppColors.warningAmber,
-                            ),
-                            onPressed: () {
-                              if (_selectedMosque?.id == m.id) {
-                                setState(() => _selectedMosque = null);
-                              }
-                              mosque.removeCustomMosque(m.id);
-                            },
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: isAr ? 'تعديل' : 'Edit',
+                                visualDensity: VisualDensity.compact,
+                                icon: Icon(
+                                  Icons.edit_outlined,
+                                  color: titleColor,
+                                  size: 20,
+                                ),
+                                onPressed: () => _openMapEditor(
+                                  mosque,
+                                  prayer,
+                                  existing: m,
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: isAr ? 'حذف' : 'Remove',
+                                visualDensity: VisualDensity.compact,
+                                icon: const Icon(
+                                  Icons.delete_outline_rounded,
+                                  color: AppColors.warningAmber,
+                                  size: 20,
+                                ),
+                                onPressed: () {
+                                  if (_selectedMosque?.id == m.id) {
+                                    setState(() => _selectedMosque = null);
+                                  }
+                                  mosque.removeCustomMosque(m.id);
+                                },
+                              ),
+                            ],
                           )
                         : (inside
                             ? const Icon(
@@ -1117,6 +1485,66 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _LayerChip extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final bool isDark;
+  final VoidCallback onTap;
+
+  const _LayerChip({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.isDark,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = selected
+        ? (isDark ? AppColors.goldLight : AppColors.deepForestOlive)
+        : (isDark ? AppColors.nightCard : AppColors.softCardElevated);
+    final fg = selected
+        ? (isDark ? AppColors.deepForestOliveDark : AppColors.goldLight)
+        : (isDark ? AppColors.nightText : AppColors.deepForestOlive);
+    return Material(
+      color: bg,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: selected
+                  ? Colors.transparent
+                  : AppColors.goldHairline.withValues(alpha: 0.7),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 15, color: fg),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: fg,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1165,20 +1593,26 @@ class _MapControlButton extends StatelessWidget {
 
 class _SelectedMosqueCard extends StatelessWidget {
   final MosquePlace mosque;
+  final String sourceLabel;
   final String distanceText;
   final bool isInside;
   final int radiusMeters;
   final bool isAr;
   final bool isDark;
+  final VoidCallback? onEdit;
+  final VoidCallback onOpenGoogleMaps;
   final VoidCallback onClose;
 
   const _SelectedMosqueCard({
     required this.mosque,
+    required this.sourceLabel,
     required this.distanceText,
     required this.isInside,
     required this.radiusMeters,
     required this.isAr,
     required this.isDark,
+    this.onEdit,
+    required this.onOpenGoogleMaps,
     required this.onClose,
   });
 
@@ -1192,7 +1626,7 @@ class _SelectedMosqueCard extends StatelessWidget {
         isInside ? AppColors.successEmerald : AppColors.sandWarmGold;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(14),
@@ -1208,54 +1642,124 @@ class _SelectedMosqueCard extends StatelessWidget {
           ),
         ],
       ),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: badgeColor.withValues(alpha: 0.18),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(
-              mosque.isCustom ? Icons.bookmark_rounded : Icons.mosque_rounded,
-              size: 18,
-              color: badgeColor,
-            ),
+          Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: badgeColor.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  mosque.hasPolygon
+                      ? Icons.pentagon_outlined
+                      : (mosque.isCustom
+                          ? Icons.bookmark_rounded
+                          : Icons.mosque_rounded),
+                  size: 18,
+                  color: badgeColor,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      mosque.displayName(isArabic: isAr),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: textColor,
+                      ),
+                    ),
+                    Text(
+                      '$distanceText • $sourceLabel • ${isInside ? (isAr ? 'داخل النطاق' : 'Inside') : (mosque.hasPolygon ? (isAr ? 'مضلّع' : 'Polygon') : '${isAr ? ArabicUtils.formatInt(radiusMeters) : radiusMeters} ${isAr ? 'م' : 'm'}')}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: isInside ? AppColors.successEmerald : mutedColor,
+                        fontWeight:
+                            isInside ? FontWeight.w700 : FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: onClose,
+                icon: Icon(Icons.close_rounded, size: 18, color: mutedColor),
+              ),
+            ],
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  mosque.displayName(isArabic: isAr),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
-                    color: textColor,
+          if (mosque.address != null && mosque.address!.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              mosque.address!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 10.5, color: mutedColor),
+            ),
+          ],
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: onOpenGoogleMaps,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: textColor,
+                    side: const BorderSide(color: AppColors.goldHairline),
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    minimumSize: const Size(0, 32),
+                  ),
+                  icon: const Icon(Icons.open_in_new_rounded, size: 15),
+                  label: Text(
+                    isAr ? 'قوقل ماب' : 'Google Maps',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-                Text(
-                  '$distanceText • ${isInside ? (isAr ? 'داخل نطاق الكتم' : 'Inside silent zone') : (isAr ? 'خارج النطاق (${ArabicUtils.formatInt(radiusMeters)} م)' : 'Outside ($radiusMeters m zone)')}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: isInside ? AppColors.successEmerald : mutedColor,
-                    fontWeight: isInside ? FontWeight.w700 : FontWeight.w500,
+              ),
+              if (onEdit != null) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: onEdit,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: isDark
+                          ? AppColors.goldLight
+                          : AppColors.deepForestOlive,
+                      foregroundColor: isDark
+                          ? AppColors.deepForestOliveDark
+                          : AppColors.goldLight,
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      minimumSize: const Size(0, 32),
+                    ),
+                    icon: const Icon(Icons.edit_outlined, size: 15),
+                    label: Text(
+                      isAr ? 'تعديل' : 'Edit',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                 ),
               ],
-            ),
-          ),
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            onPressed: onClose,
-            icon: Icon(Icons.close_rounded, size: 18, color: mutedColor),
+            ],
           ),
         ],
       ),

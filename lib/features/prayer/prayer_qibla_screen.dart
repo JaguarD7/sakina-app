@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -16,8 +18,35 @@ import '../spiritual/occasions_nafilah_screen.dart';
 import 'muezzin_picker_screen.dart';
 import 'qibla_compass_widget.dart';
 
-class PrayerQiblaScreen extends StatelessWidget {
+class PrayerQiblaScreen extends StatefulWidget {
   const PrayerQiblaScreen({super.key});
+
+  @override
+  State<PrayerQiblaScreen> createState() => _PrayerQiblaScreenState();
+}
+
+class _PrayerQiblaScreenState extends State<PrayerQiblaScreen> {
+  PrayerProvider? _prayerRef;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final prayer = context.read<PrayerProvider>();
+      _prayerRef = prayer;
+      if (prayer.autoLocation) {
+        unawaited(prayer.autoRefreshLocationIfNeeded(requestPermission: true));
+        prayer.startLiveQiblaLocationTracking();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _prayerRef?.stopLiveQiblaLocationTracking();
+    super.dispose();
+  }
 
   Future<void> _showCityPicker(
     BuildContext context,
@@ -33,7 +62,7 @@ class PrayerQiblaScreen extends StatelessWidget {
       builder: (ctx) {
         return DraggableScrollableSheet(
           expand: false,
-          initialChildSize: 0.65,
+          initialChildSize: 0.68,
           maxChildSize: 0.88,
           builder: (_, controller) => Column(
             children: [
@@ -47,9 +76,9 @@ class PrayerQiblaScreen extends StatelessWidget {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
                 child: Text(
-                  isAr ? 'اختر المدينة' : 'Select City',
+                  isAr ? 'اختر المدينة أو التحديد التلقائي' : 'City or Auto GPS',
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
@@ -57,6 +86,54 @@ class PrayerQiblaScreen extends StatelessWidget {
                   ),
                 ),
               ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                child: Material(
+                  color: prayer.autoLocation
+                      ? AppColors.mutedChampagneGold.withValues(alpha: 0.20)
+                      : (isDark
+                          ? AppColors.nightCardElevated
+                          : AppColors.softCardTint),
+                  borderRadius: BorderRadius.circular(14),
+                  child: ListTile(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: const BorderSide(color: AppColors.sandWarmGold),
+                    ),
+                    leading: const Icon(
+                      Icons.gps_fixed_rounded,
+                      color: AppColors.sandWarmGold,
+                    ),
+                    title: Text(
+                      isAr
+                          ? 'تحديد الموقع تلقائياً عند السفر (GPS)'
+                          : 'Auto-Detect Location on Travel (GPS)',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13.5,
+                        color: titleColor,
+                      ),
+                    ),
+                    subtitle: Text(
+                      isAr
+                          ? 'يتحدّث تلقائياً للمنطقة الجديدة والقبلة بدقة عالية'
+                          : 'Automatically updates region, prayers & exact Qibla',
+                      style: TextStyle(fontSize: 11.5, color: mutedColor),
+                    ),
+                    trailing: prayer.autoLocation
+                        ? const Icon(
+                            Icons.check_circle_rounded,
+                            color: AppColors.successEmerald,
+                          )
+                        : null,
+                    onTap: () async {
+                      Navigator.of(ctx).pop();
+                      await prayer.setAutoLocation(true);
+                    },
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
               Expanded(
                 child: ListView.separated(
                   controller: controller,
@@ -180,15 +257,53 @@ class PrayerQiblaScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        prayer.cityName(isArabic: isAr),
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: isDark
-                              ? AppColors.nightText
-                              : AppColors.deepForestOlive,
-                        ),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              prayer.cityName(isArabic: isAr),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                                color: isDark
+                                    ? AppColors.nightText
+                                    : AppColors.deepForestOlive,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: prayer.autoLocation
+                                  ? AppColors.successEmerald
+                                      .withValues(alpha: 0.16)
+                                  : AppColors.softGoldTint,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              prayer.autoLocation
+                                  ? (prayer.gpsAccuracyMeters != null
+                                      ? (isAr
+                                          ? 'تلقائي GPS • ±${ArabicUtils.formatInt(prayer.gpsAccuracyMeters!.round())} م'
+                                          : 'Auto GPS • ±${prayer.gpsAccuracyMeters!.round()}m')
+                                      : (isAr ? 'تلقائي GPS' : 'Auto GPS'))
+                                  : (isAr ? 'يدوي' : 'Manual'),
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                color: prayer.autoLocation
+                                    ? AppColors.successEmerald
+                                    : titleColor,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                       Text(
                         '${settings.calculationMethod.label(isArabic: isAr)} • ${prayer.schedule.source == 'ummulqura' ? (isAr ? 'تقويم أم القرى الرسمي' : 'Official Umm Al-Qura') : prayer.schedule.source == 'aladhan' ? (isAr ? 'محدّث' : 'Live') : (isAr ? 'فلكي محلي' : 'Offline')}',
@@ -254,12 +369,15 @@ class PrayerQiblaScreen extends StatelessWidget {
 
           const SizedBox(height: 16),
 
-          // Interactive Animated Qibla Compass
+          // Interactive Animated Qibla Compass + Satellite Qibla Line
           QiblaCompassWidget(
             qiblaBearingDeg: prayer.qiblaBearing,
             distanceKm: prayer.distanceToKaabaKm,
             latitude: prayer.latitude,
             longitude: prayer.longitude,
+            altitude: prayer.altitude,
+            gpsAccuracyMeters: prayer.gpsAccuracyMeters,
+            isAutoLocation: prayer.autoLocation,
             isArabic: isAr,
           ),
 

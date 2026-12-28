@@ -135,4 +135,203 @@ void main() {
       expect(res.shouldRestore, isTrue);
     });
   });
+
+  group('Esri ArcGIS parsing & Esri+OSM merge', () {
+    test('parseEsriResponse extracts PlaceName, address, filters range, and sorts', () {
+      const userLat = 24.7136;
+      const userLng = 46.6753;
+
+      final body = jsonEncode({
+        'candidates': [
+          {
+            'address': 'مسجد بعيد',
+            'location': {'x': 46.6753, 'y': 24.8000}, // > 9km away -> filtered
+            'attributes': {
+              'PlaceName': 'مسجد خارج النطاق',
+              'Place_addr': 'الرياض',
+            },
+          },
+          {
+            'address': 'مسجد العليا مول',
+            'location': {'x': 46.673068, 'y': 24.714136},
+            'attributes': {
+              'PlaceName': 'مسجد العليا مول',
+              'Place_addr': 'الرياض, 12215',
+            },
+          },
+          {
+            'address': 'مسجد عبدالله بن مسعود',
+            'location': {'x': 46.676951, 'y': 24.714822},
+            'attributes': {
+              'PlaceName': 'مسجد عبدالله بن مسعود رضي الله عنه',
+              'Place_addr': 'شارع عامر بن يزيد, الرياض',
+            },
+          },
+        ],
+      });
+
+      final parsed = MosqueService.parseEsriResponse(
+        body,
+        userLat,
+        userLng,
+        maxDistanceMeters: 3500,
+      );
+      expect(parsed.length, 2);
+      expect(parsed[0].nameAr, 'مسجد عبدالله بن مسعود رضي الله عنه');
+      expect(parsed[0].source, 'esri');
+      expect(parsed[0].address, 'شارع عامر بن يزيد, الرياض');
+      expect(parsed[1].nameAr, 'مسجد العليا مول');
+    });
+
+    test('mergeAndDeduplicateMosques merges overlapping Esri & OSM entries within 35m', () {
+      const userLat = 24.7136;
+      const userLng = 46.6753;
+
+      const esri = [
+        MosquePlace(
+          id: 'esri_1',
+          nameAr: 'مسجد العليا',
+          nameEn: 'مسجد العليا',
+          latitude: 24.7140,
+          longitude: 46.6753,
+          source: 'esri',
+          address: 'طريق العليا، الرياض',
+        ),
+      ];
+      const osm = [
+        MosquePlace(
+          id: 'osm_1',
+          nameAr: 'مسجد العليا الكبير',
+          nameEn: 'Al Olaya Mosque',
+          latitude: 24.7141, // ~11m away -> merged
+          longitude: 46.67535,
+          source: 'osm',
+        ),
+        MosquePlace(
+          id: 'osm_2',
+          nameAr: 'جامع النور',
+          nameEn: 'Al Noor Mosque',
+          latitude: 24.7170, // ~380m away -> kept
+          longitude: 46.6753,
+          source: 'osm',
+        ),
+      ];
+
+      final merged = MosqueService.mergeAndDeduplicateMosques(
+        esri,
+        osm,
+        userLat,
+        userLng,
+      );
+      expect(merged.length, 2);
+      expect(merged[0].source, 'merged');
+      expect(merged[0].address, 'طريق العليا، الرياض');
+      expect(merged[0].nameEn, 'Al Olaya Mosque');
+      expect(merged[1].nameAr, 'جامع النور');
+      expect(merged[1].source, 'osm');
+    });
+  });
+
+  group('Polygon & custom-radius geofencing', () {
+    // ~40m x 40m square centered around (24.7136, 46.6753)
+    const dLat = 0.00018; // ~20m
+    const dLng = 0.00020; // ~20m
+    const polyMosque = MosquePlace(
+      id: 'poly_1',
+      nameAr: 'جامع المضلّع',
+      nameEn: 'Polygon Mosque',
+      latitude: 24.7136,
+      longitude: 46.6753,
+      isCustom: true,
+      source: 'custom',
+      polygon: [
+        MosqueGeoPoint(lat: 24.7136 - dLat, lng: 46.6753 - dLng),
+        MosqueGeoPoint(lat: 24.7136 - dLat, lng: 46.6753 + dLng),
+        MosqueGeoPoint(lat: 24.7136 + dLat, lng: 46.6753 + dLng),
+        MosqueGeoPoint(lat: 24.7136 + dLat, lng: 46.6753 - dLng),
+      ],
+    );
+
+    test('triggers inside polygon and computes centroid accurately', () {
+      final c = MosqueGeofenceEvaluator.polygonCentroid(polyMosque.polygon);
+      expect(c.lat, closeTo(24.7136, 0.00001));
+      expect(c.lng, closeTo(46.6753, 0.00001));
+
+      expect(
+        MosqueGeofenceEvaluator.distanceToMosqueMeters(
+          24.7136,
+          46.6753,
+          polyMosque,
+        ),
+        0.0,
+      );
+
+      final res = MosqueGeofenceEvaluator.evaluate(
+        userLat: 24.7136,
+        userLng: 46.6753,
+        mosques: const [polyMosque],
+        radiusMeters: 45,
+        currentlySilenced: false,
+      );
+      expect(res.shouldSilence, isTrue);
+      expect(res.shouldRestore, isFalse);
+    });
+
+    test('triggers within 8m edge buffer outside polygon', () {
+      // Top edge is 24.7136 + 0.00018. Add ~5m (0.000045°).
+      final res = MosqueGeofenceEvaluator.evaluate(
+        userLat: 24.7136 + dLat + 0.000045,
+        userLng: 46.6753,
+        mosques: const [polyMosque],
+        radiusMeters: 45,
+        currentlySilenced: false,
+      );
+      expect(res.shouldSilence, isTrue);
+    });
+
+    test('respects exit hysteresis beyond polygon edge', () {
+      // ~20m beyond edge -> stay silent while silenced
+      final hold = MosqueGeofenceEvaluator.evaluate(
+        userLat: 24.7136 + dLat + 0.00018,
+        userLng: 46.6753,
+        mosques: const [polyMosque],
+        radiusMeters: 45,
+        currentlySilenced: true,
+      );
+      expect(hold.shouldRestore, isFalse);
+
+      // ~50m beyond edge -> restore sound (> 35m hysteresis)
+      final exit = MosqueGeofenceEvaluator.evaluate(
+        userLat: 24.7136 + dLat + 0.00045,
+        userLng: 46.6753,
+        mosques: const [polyMosque],
+        radiusMeters: 45,
+        currentlySilenced: true,
+      );
+      expect(exit.shouldRestore, isTrue);
+    });
+
+    test('uses per-mosque customRadiusMeters over global radius', () {
+      const smallMosque = MosquePlace(
+        id: 'c_small',
+        nameAr: 'مسجد صغير',
+        nameEn: 'Small Mosque',
+        latitude: 24.7136,
+        longitude: 46.6753,
+        isCustom: true,
+        customRadiusMeters: 20.0,
+        source: 'custom',
+      );
+
+      // 30m away -> outside custom 20m even though global is 45m
+      final res = MosqueGeofenceEvaluator.evaluate(
+        userLat: 24.7136 + (30.0 / 111320.0),
+        userLng: 46.6753,
+        mosques: const [smallMosque],
+        radiusMeters: 45,
+        currentlySilenced: false,
+      );
+      expect(res.shouldSilence, isFalse);
+    });
+  });
 }

@@ -35,16 +35,81 @@ class MosqueService {
   bool get isAndroidSupported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
+  /// Fetches nearby mosques from BOTH commercial Esri ArcGIS POIs (HERE/TomTom)
+  /// and expanded OpenStreetMap Overpass (`node`/`way`/`relation` + `building=mosque`)
+  /// in parallel, then merges and deduplicates within 35m.
   Future<List<MosquePlace>> fetchNearbyMosques({
     required double latitude,
     required double longitude,
-    int searchRadiusMeters = 2000,
+    int searchRadiusMeters = 3000,
   }) async {
-    final query =
-        '[out:json][timeout:10];('
+    final results = await Future.wait<List<MosquePlace>>([
+      _fetchFromEsri(
+        latitude: latitude,
+        longitude: longitude,
+        searchRadiusMeters: searchRadiusMeters,
+      ),
+      _fetchFromOverpass(
+        latitude: latitude,
+        longitude: longitude,
+        searchRadiusMeters: searchRadiusMeters,
+      ),
+    ]);
+
+    return mergeAndDeduplicateMosques(
+      results[0],
+      results[1],
+      latitude,
+      longitude,
+    );
+  }
+
+  Future<List<MosquePlace>> _fetchFromEsri({
+    required double latitude,
+    required double longitude,
+    required int searchRadiusMeters,
+  }) async {
+    try {
+      final uri = Uri.parse(
+        'https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates',
+      ).replace(
+        queryParameters: {
+          'f': 'json',
+          'category': 'Mosque',
+          'location': '$longitude,$latitude',
+          'distance': '$searchRadiusMeters',
+          'maxLocations': '50',
+          'outFields': 'PlaceName,Place_addr,Type',
+          'langCode': 'ar',
+        },
+      );
+      final resp = await http
+          .get(uri, headers: const {'User-Agent': 'SakinaIslamicApp/2.1'})
+          .timeout(const Duration(seconds: 9));
+      if (resp.statusCode != 200) return const [];
+      return parseEsriResponse(
+        utf8.decode(resp.bodyBytes),
+        latitude,
+        longitude,
+        maxDistanceMeters: searchRadiusMeters + 500,
+      );
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<List<MosquePlace>> _fetchFromOverpass({
+    required double latitude,
+    required double longitude,
+    required int searchRadiusMeters,
+  }) async {
+    final query = '[out:json][timeout:10];('
         'node["amenity"="place_of_worship"]["religion"="muslim"](around:$searchRadiusMeters,$latitude,$longitude);'
         'way["amenity"="place_of_worship"]["religion"="muslim"](around:$searchRadiusMeters,$latitude,$longitude);'
-        ');out center tags 40;';
+        'relation["amenity"="place_of_worship"]["religion"="muslim"](around:$searchRadiusMeters,$latitude,$longitude);'
+        'node["building"="mosque"](around:$searchRadiusMeters,$latitude,$longitude);'
+        'way["building"="mosque"](around:$searchRadiusMeters,$latitude,$longitude);'
+        ');out center tags 120;';
 
     for (final mirror in _overpassMirrors) {
       try {
@@ -54,6 +119,7 @@ class MosqueService {
               headers: const {
                 'Content-Type':
                     'application/x-www-form-urlencoded; charset=UTF-8',
+                'User-Agent': 'SakinaIslamicApp/2.1',
               },
               body: {'data': query},
             )
@@ -73,9 +139,83 @@ class MosqueService {
     return const [];
   }
 
-  /// Parses Overpass JSON (`node` and `way` with `center`), preferring `name:ar`
-  /// over `name`, deduplicating within 25m (preferring named entries), and sorting
-  /// by ascending distance from `(userLat, userLng)`.
+  /// Parses Esri ArcGIS World GeocodeServer (`category=Mosque`) JSON response.
+  static List<MosquePlace> parseEsriResponse(
+    String body,
+    double userLat,
+    double userLng, {
+    int maxDistanceMeters = 3500,
+  }) {
+    final decoded = jsonDecode(body);
+    if (decoded is! Map<String, dynamic>) return const [];
+    final candidates = decoded['candidates'];
+    if (candidates is! List) return const [];
+
+    final places = <MosquePlace>[];
+    for (var i = 0; i < candidates.length; i++) {
+      final c = candidates[i];
+      if (c is! Map<String, dynamic>) continue;
+      final loc = c['location'];
+      if (loc is! Map) continue;
+      final x = loc['x'];
+      final y = loc['y'];
+      if (x is! num || y is! num) continue;
+
+      final lat = y.toDouble();
+      final lng = x.toDouble();
+      final dist = MosqueGeofenceEvaluator.distanceMeters(
+        userLat,
+        userLng,
+        lat,
+        lng,
+      );
+      if (dist > maxDistanceMeters) continue;
+
+      final attrs = c['attributes'] as Map?;
+      final placeName = (attrs?['PlaceName'] as String?)?.trim() ?? '';
+      final fallbackAddr = (c['address'] as String?)?.trim() ?? '';
+      final name = placeName.isNotEmpty
+          ? placeName
+          : (fallbackAddr.isNotEmpty ? fallbackAddr : 'مسجد قريب');
+      final placeAddr = (attrs?['Place_addr'] as String?)?.trim();
+      final cleanId =
+          'esri_${lat.toStringAsFixed(5)}_${lng.toStringAsFixed(5)}';
+
+      places.add(
+        MosquePlace(
+          id: cleanId,
+          nameAr: name,
+          nameEn: name,
+          latitude: lat,
+          longitude: lng,
+          isCustom: false,
+          source: 'esri',
+          address: (placeAddr != null && placeAddr.isNotEmpty) ? placeAddr : null,
+        ),
+      );
+    }
+
+    places.sort((a, b) {
+      final da = MosqueGeofenceEvaluator.distanceMeters(
+        userLat,
+        userLng,
+        a.latitude,
+        a.longitude,
+      );
+      final db = MosqueGeofenceEvaluator.distanceMeters(
+        userLat,
+        userLng,
+        b.latitude,
+        b.longitude,
+      );
+      return da.compareTo(db);
+    });
+    return places;
+  }
+
+  /// Parses Overpass JSON (`node`, `way`, and `relation` with `center`), preferring
+  /// `name:ar` over `name`, deduplicating within 25m (preferring named entries),
+  /// and sorting by ascending distance from `(userLat, userLng)`.
   static List<MosquePlace> parseOverpassResponse(
     String body,
     double userLat,
@@ -110,6 +250,9 @@ class MosqueService {
       final tagNameAr = (tags?['name:ar'] as String?)?.trim() ?? '';
       final tagName = (tags?['name'] as String?)?.trim() ?? '';
       final tagNameEn = (tags?['name:en'] as String?)?.trim() ?? '';
+      final street = (tags?['addr:street'] as String?)?.trim() ?? '';
+      final district = (tags?['addr:suburb'] as String?)?.trim() ?? '';
+      final address = [street, district].where((s) => s.isNotEmpty).join('، ');
 
       final nameAr = tagNameAr.isNotEmpty
           ? tagNameAr
@@ -128,6 +271,8 @@ class MosqueService {
           latitude: lat,
           longitude: lng,
           isCustom: false,
+          source: 'osm',
+          address: address.isNotEmpty ? address : null,
         ),
       );
     }
@@ -172,6 +317,94 @@ class MosqueService {
     });
 
     return deduped;
+  }
+
+  static bool _containsArabic(String s) =>
+      RegExp(r'[\u0600-\u06FF]').hasMatch(s);
+
+  /// Merges Esri commercial mosque POIs with OSM Overpass mosques, deduplicating
+  /// within 35 meters while preferring specific Arabic names and preserving address.
+  static List<MosquePlace> mergeAndDeduplicateMosques(
+    List<MosquePlace> esriPlaces,
+    List<MosquePlace> osmPlaces,
+    double userLat,
+    double userLng,
+  ) {
+    final merged = <MosquePlace>[...esriPlaces];
+    for (final candidate in osmPlaces) {
+      final existingIdx = merged.indexWhere(
+        (m) =>
+            MosqueGeofenceEvaluator.distanceMeters(
+              m.latitude,
+              m.longitude,
+              candidate.latitude,
+              candidate.longitude,
+            ) <
+            35.0,
+      );
+      if (existingIdx == -1) {
+        merged.add(candidate);
+      } else {
+        final existing = merged[existingIdx];
+        final preferCandidateName = (!existing.hasSpecificName &&
+                candidate.hasSpecificName) ||
+            (!_containsArabic(existing.nameAr) &&
+                _containsArabic(candidate.nameAr) &&
+                candidate.hasSpecificName);
+        final betterNameAr =
+            preferCandidateName ? candidate.nameAr : existing.nameAr;
+        final betterNameEn = existing.nameEn.isNotEmpty &&
+                !_containsArabic(existing.nameEn)
+            ? existing.nameEn
+            : (candidate.hasSpecificName ? candidate.nameEn : existing.nameEn);
+        final mergedAddress = (existing.address?.isNotEmpty == true)
+            ? existing.address
+            : candidate.address;
+        merged[existingIdx] = existing.copyWith(
+          nameAr: betterNameAr,
+          nameEn: betterNameEn,
+          address: mergedAddress,
+          source: existing.source == candidate.source
+              ? existing.source
+              : 'merged',
+        );
+      }
+    }
+
+    merged.sort((a, b) {
+      final da = MosqueGeofenceEvaluator.distanceMeters(
+        userLat,
+        userLng,
+        a.latitude,
+        a.longitude,
+      );
+      final db = MosqueGeofenceEvaluator.distanceMeters(
+        userLat,
+        userLng,
+        b.latitude,
+        b.longitude,
+      );
+      return da.compareTo(db);
+    });
+    return merged;
+  }
+
+  Future<bool> openInGoogleMaps(
+    double lat,
+    double lng,
+    String label,
+  ) async {
+    if (!isAndroidSupported) return false;
+    try {
+      return (await _channel.invokeMethod<bool>('openExternalMap', {
+            'lat': lat,
+            'lng': lng,
+            'label': label,
+          })) ??
+          false;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<NativeMosqueStatus> getStatus() async {
