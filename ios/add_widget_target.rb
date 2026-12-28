@@ -85,6 +85,15 @@ end
 build_file = embed_phase.add_file_reference(ext_target.product_reference)
 build_file.settings = { 'ATTRIBUTES' => ['RemoveHeadersOnCopy'] }
 
+# Prevent Xcode 15+ cyclic dependency: move "Embed Foundation Extensions" BEFORE "Thin Binary".
+thin_phase = runner.build_phases.find { |p| p.respond_to?(:name) && p.name == 'Thin Binary' }
+if thin_phase
+  runner.build_phases.delete(embed_phase)
+  thin_idx = runner.build_phases.index(thin_phase)
+  runner.build_phases.insert(thin_idx, embed_phase)
+  puts "Moved 'Embed Foundation Extensions' before 'Thin Binary' (index #{thin_idx})."
+end
+
 # Ensure widget target builds cleanly inside Runner scheme
 project.save
 puts "Successfully attached #{target_name} extension to Runner.xcodeproj!"
