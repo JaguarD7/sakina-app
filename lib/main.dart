@@ -162,8 +162,14 @@ class SakinaApp extends StatelessWidget {
               GlobalMaterialLocalizations.delegate,
               GlobalWidgetsLocalizations.delegate,
             ],
-            theme: AppTheme.buildLightTheme(isArabic: settings.isArabic),
-            darkTheme: AppTheme.buildDarkTheme(isArabic: settings.isArabic),
+            theme: AppTheme.buildLightTheme(
+              isArabic: settings.isArabic,
+              style: settings.themeStyle,
+            ),
+            darkTheme: AppTheme.buildDarkTheme(
+              isArabic: settings.isArabic,
+              style: settings.themeStyle,
+            ),
             themeMode: settings.isDarkMode ? ThemeMode.dark : ThemeMode.light,
             home: homeOverride ?? const SplashScreen(),
           );

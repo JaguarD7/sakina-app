@@ -258,4 +258,142 @@ class SpiritualProvider extends ChangeNotifier {
     await _storage.settingsBox.put(_keyRamadanPreview, value);
     notifyListeners();
   }
+
+  // ── Private Local Women's Companion (100% on-device) ──
+  static const String _keyExemptMode = 'womens_exempt_mode_v1';
+  static const String _keyQadaOwed = 'womens_qada_owed_v1';
+  static const String _keyQadaCompleted = 'womens_qada_completed_v1';
+  static const String _keyExemptWorship = 'womens_exempt_worship_v1';
+
+  bool _exemptModeEnabled = false;
+  int _qadaFastsOwed = 0;
+  int _qadaFastsCompleted = 0;
+  String _exemptWorshipDateKey = '';
+  Set<String> _exemptWorshipDoneToday = {};
+  bool _womensLoaded = false;
+
+  void _ensureWomensLoaded() {
+    if (_womensLoaded) return;
+    _womensLoaded = true;
+    final box = _storage.settingsBox;
+    _exemptModeEnabled = (box.get(_keyExemptMode) as bool?) ?? false;
+    _qadaFastsOwed = ((box.get(_keyQadaOwed) as int?) ?? 0).clamp(0, 365);
+    _qadaFastsCompleted =
+        ((box.get(_keyQadaCompleted) as int?) ?? 0).clamp(0, _qadaFastsOwed);
+    final raw = box.get(_keyExemptWorship) as String?;
+    final today = dateKeyFor(DateTime.now());
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final map = jsonDecode(raw) as Map<String, dynamic>;
+        _exemptWorshipDateKey = (map['date'] as String?) ?? '';
+        if (_exemptWorshipDateKey == today) {
+          final list = map['done'];
+          if (list is List) {
+            _exemptWorshipDoneToday = list.whereType<String>().toSet();
+          }
+        }
+      } catch (_) {}
+    }
+  }
+
+  void _ensureExemptToday() {
+    _ensureWomensLoaded();
+    final today = dateKeyFor(DateTime.now());
+    if (_exemptWorshipDateKey != today) {
+      _exemptWorshipDateKey = today;
+      _exemptWorshipDoneToday = {};
+    }
+  }
+
+  bool get exemptModeEnabled {
+    _ensureWomensLoaded();
+    return _exemptModeEnabled;
+  }
+
+  int get qadaFastsOwed {
+    _ensureWomensLoaded();
+    return _qadaFastsOwed;
+  }
+
+  int get qadaFastsCompleted {
+    _ensureWomensLoaded();
+    return _qadaFastsCompleted;
+  }
+
+  int get qadaFastsRemaining {
+    _ensureWomensLoaded();
+    return mathMax0(_qadaFastsOwed - _qadaFastsCompleted);
+  }
+
+  bool isExemptWorshipDone(String id) {
+    _ensureExemptToday();
+    return _exemptWorshipDoneToday.contains(id);
+  }
+
+  int get exemptWorshipDoneCount {
+    _ensureExemptToday();
+    return _exemptWorshipDoneToday.length;
+  }
+
+  Future<void> setExemptMode(bool enabled) async {
+    _ensureWomensLoaded();
+    _exemptModeEnabled = enabled;
+    await _storage.settingsBox.put(_keyExemptMode, enabled);
+    notifyListeners();
+  }
+
+  Future<void> setQadaFastsOwed(int owed) async {
+    _ensureWomensLoaded();
+    _qadaFastsOwed = owed.clamp(0, 365);
+    if (_qadaFastsCompleted > _qadaFastsOwed) {
+      _qadaFastsCompleted = _qadaFastsOwed;
+    }
+    await Future.wait([
+      _storage.settingsBox.put(_keyQadaOwed, _qadaFastsOwed),
+      _storage.settingsBox.put(_keyQadaCompleted, _qadaFastsCompleted),
+    ]);
+    notifyListeners();
+  }
+
+  Future<void> incrementQadaCompleted() async {
+    _ensureWomensLoaded();
+    if (_qadaFastsCompleted >= _qadaFastsOwed) return;
+    _qadaFastsCompleted++;
+    await _storage.settingsBox.put(_keyQadaCompleted, _qadaFastsCompleted);
+    notifyListeners();
+  }
+
+  Future<void> decrementQadaCompleted() async {
+    _ensureWomensLoaded();
+    if (_qadaFastsCompleted <= 0) return;
+    _qadaFastsCompleted--;
+    await _storage.settingsBox.put(_keyQadaCompleted, _qadaFastsCompleted);
+    notifyListeners();
+  }
+
+  Future<void> resetQadaTracker() async {
+    _ensureWomensLoaded();
+    _qadaFastsOwed = 0;
+    _qadaFastsCompleted = 0;
+    await Future.wait([
+      _storage.settingsBox.put(_keyQadaOwed, 0),
+      _storage.settingsBox.put(_keyQadaCompleted, 0),
+    ]);
+    notifyListeners();
+  }
+
+  Future<void> toggleExemptWorshipItem(String id) async {
+    _ensureExemptToday();
+    if (!_exemptWorshipDoneToday.remove(id)) {
+      _exemptWorshipDoneToday.add(id);
+    }
+    await _storage.settingsBox.put(
+      _keyExemptWorship,
+      jsonEncode({
+        'date': _exemptWorshipDateKey,
+        'done': _exemptWorshipDoneToday.toList(),
+      }),
+    );
+    notifyListeners();
+  }
 }

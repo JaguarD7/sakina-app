@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/theme/app_theme.dart';
 import '../data/models/prayer_models.dart';
 import '../data/models/quran_models.dart';
 import '../services/storage_service.dart';
@@ -16,6 +17,9 @@ class SettingsProvider extends ChangeNotifier {
   bool _useDedicatedFajrAdhan = true;
   double _quranFontSize = 25;
   bool _isDarkMode = false;
+  AppThemeStyle _themeStyle = AppThemeStyle.emerald;
+  Set<String> _favoriteMuezzinIds = {};
+  Set<String> _favoriteQariIds = {};
   bool _tasbihSoundEnabled = true;
   bool _tasbihHapticsEnabled = true;
   bool _hourlyAthkarEnabled = true;
@@ -61,6 +65,16 @@ class SettingsProvider extends ChangeNotifier {
       'isDarkMode',
       defaultValue: box.get('quranNightMode', defaultValue: false),
     ) as bool;
+    _themeStyle =
+        AppThemeStyleX.fromId(box.get('appThemeStyle') as String?);
+    final rawFavM = box.get('favoriteMuezzinIds');
+    if (rawFavM is List) {
+      _favoriteMuezzinIds = rawFavM.map((e) => e.toString()).toSet();
+    }
+    final rawFavQ = box.get('favoriteQariIds');
+    if (rawFavQ is List) {
+      _favoriteQariIds = rawFavQ.map((e) => e.toString()).toSet();
+    }
     _tasbihSoundEnabled = box.get('tasbihSoundEnabled', defaultValue: true) as bool;
     _tasbihHapticsEnabled = box.get('tasbihHapticsEnabled', defaultValue: true) as bool;
     _hourlyAthkarEnabled = box.get('hourlyAthkarEnabled', defaultValue: true) as bool;
@@ -101,6 +115,11 @@ class SettingsProvider extends ChangeNotifier {
   double get quranFontSize => _quranFontSize;
   bool get isDarkMode => _isDarkMode;
   bool get quranNightMode => _isDarkMode;
+  AppThemeStyle get themeStyle => _themeStyle;
+  Set<String> get favoriteMuezzinIds => Set.unmodifiable(_favoriteMuezzinIds);
+  Set<String> get favoriteQariIds => Set.unmodifiable(_favoriteQariIds);
+  bool isFavoriteMuezzin(String id) => _favoriteMuezzinIds.contains(id);
+  bool isFavoriteQari(String id) => _favoriteQariIds.contains(id);
   bool get tasbihSoundEnabled => _tasbihSoundEnabled;
   bool get tasbihHapticsEnabled => _tasbihHapticsEnabled;
   bool get hourlyAthkarEnabled => _hourlyAthkarEnabled;
@@ -194,6 +213,31 @@ class SettingsProvider extends ChangeNotifier {
   Future<void> toggleDarkMode() => setDarkMode(!_isDarkMode);
 
   Future<void> toggleQuranNightMode() => toggleDarkMode();
+
+  Future<void> setThemeStyle(AppThemeStyle style) async {
+    if (_themeStyle == style) return;
+    _themeStyle = style;
+    await _storage.settingsBox.put('appThemeStyle', style.id);
+    notifyListeners();
+  }
+
+  Future<void> toggleFavoriteMuezzin(String id) async {
+    if (!_favoriteMuezzinIds.remove(id)) {
+      _favoriteMuezzinIds.add(id);
+    }
+    final sorted = _favoriteMuezzinIds.toList()..sort();
+    await _storage.settingsBox.put('favoriteMuezzinIds', sorted);
+    notifyListeners();
+  }
+
+  Future<void> toggleFavoriteQari(String id) async {
+    if (!_favoriteQariIds.remove(id)) {
+      _favoriteQariIds.add(id);
+    }
+    final sorted = _favoriteQariIds.toList()..sort();
+    await _storage.settingsBox.put('favoriteQariIds', sorted);
+    notifyListeners();
+  }
 
   Future<void> setTasbihSound(bool enabled) async {
     _tasbihSoundEnabled = enabled;

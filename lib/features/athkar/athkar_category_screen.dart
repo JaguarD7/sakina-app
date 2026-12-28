@@ -204,6 +204,7 @@ class _AthkarCategoryScreenState extends State<AthkarCategoryScreen> {
                             textAlign: TextAlign.right,
                             style: TextStyle(
                               fontFamily: 'Amiri',
+                              fontFamilyFallback: const ['KFGQPCHafs'],
                               fontSize: 21,
                               height: 1.95,
                               color: done ? mutedColor : textColor,

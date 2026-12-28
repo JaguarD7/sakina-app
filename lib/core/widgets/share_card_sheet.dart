@@ -345,6 +345,7 @@ class _ShareCardSheetState extends State<ShareCardSheet> {
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontFamily: 'Amiri',
+                                      fontFamilyFallback: const ['KFGQPCHafs'],
                                       fontSize: widget.text.length > 180
                                           ? 14
                                           : (widget.text.length > 90 ? 17 : 21),

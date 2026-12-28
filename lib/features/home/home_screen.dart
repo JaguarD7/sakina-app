@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/utils/arabic_utils.dart';
 import '../../core/widgets/arabesque_painter.dart';
 import '../../core/widgets/share_card_sheet.dart';
@@ -21,9 +22,11 @@ import '../../providers/spiritual_provider.dart';
 import '../../providers/update_provider.dart';
 import '../athkar/athkar_category_screen.dart';
 import '../athkar/tasbih_screen.dart';
+import '../prayer/prayer_qibla_screen.dart';
 import '../quran/surah_reader_screen.dart';
 import '../spiritual/hadith_screen.dart';
 import '../spiritual/khatmah_screen.dart';
+import '../spiritual/mood_sakina_screen.dart';
 import '../spiritual/names_of_allah_screen.dart';
 import '../spiritual/occasions_nafilah_screen.dart';
 import '../spiritual/offline_quran_audio_screen.dart';
@@ -62,6 +65,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _breathController.dispose();
     _ambientController.dispose();
     super.dispose();
+  }
+
+  void _openPrayerTimes(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const PrayerQiblaScreen()),
+    );
   }
 
   String _timeGreeting(DateTime now, {required bool isAr}) {
@@ -507,6 +516,18 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         ),
       ),
       _VisualJourneyCard(
+        imagePath: 'assets/images/card_morning_athkar.jpg',
+        title: isAr ? 'سكينة القلب' : 'Mood Sakina',
+        subtitle: isAr
+            ? 'آية ودعاء وذكر حسب حالتك'
+            : 'Verse & Dua for how you feel',
+        badge: isAr ? 'جديد' : 'New',
+        icon: Icons.favorite_outline_rounded,
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const MoodSakinaScreen()),
+        ),
+      ),
+      _VisualJourneyCard(
         imagePath: 'assets/images/hero_haram_dawn.jpg',
         title: isAr ? 'مواقيت الصلاة' : 'Prayer Times',
         subtitle: isAr
@@ -514,7 +535,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             : 'Next: ${next.name.label(isArabic: false)} • ${ArabicUtils.formatTime(next.time, isArabic: false)}',
         badge: isAr ? 'تقويم أم القرى' : 'Umm Al-Qura',
         icon: Icons.schedule_rounded,
-        onTap: () => widget.onNavigateTab(3),
+        onTap: () => _openPrayerTimes(context),
       ),
       _VisualJourneyCard(
         imagePath: 'assets/images/card_morning_athkar.jpg',
@@ -524,7 +545,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             : 'WGS-84 • ${prayer.qiblaBearing.toStringAsFixed(1)}°',
         badge: isAr ? 'تحديد تلقائي' : 'Auto GPS',
         icon: Icons.explore_rounded,
-        onTap: () => widget.onNavigateTab(4),
+        onTap: () => widget.onNavigateTab(3),
       ),
     ];
 
@@ -683,16 +704,17 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     bool isAr,
     bool isDark,
   ) {
+    final palette = context.palette;
     return Container(
       width: double.infinity,
-      decoration: const BoxDecoration(
-        gradient: AppColors.heroGradient,
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
+      decoration: BoxDecoration(
+        gradient: palette.heroGradient,
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
         boxShadow: [
           BoxShadow(
-            color: Color(0x36122419),
+            color: palette.primaryDark.withValues(alpha: 0.28),
             blurRadius: 24,
-            offset: Offset(0, 10),
+            offset: const Offset(0, 10),
           ),
         ],
       ),
@@ -720,18 +742,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                 ),
               ),
             ),
-            // Refined emerald-to-dark-gold readability scrim
+            // Refined theme-harmonized readability scrim
             Positioned.fill(
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [
-                      const Color(0xFF102016).withValues(alpha: 0.72),
-                      const Color(0xFF162C1E).withValues(alpha: 0.62),
-                      const Color(0xFF0E1D14).withValues(alpha: 0.88),
-                    ],
+                    colors: palette.heroScrimColors,
                   ),
                 ),
               ),
@@ -773,7 +791,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                         Expanded(
                           child: InkWell(
                             borderRadius: BorderRadius.circular(14),
-                            onTap: () => widget.onNavigateTab(3),
+                            onTap: () => _openPrayerTimes(context),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -879,7 +897,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           shape: const CircleBorder(),
                           child: InkWell(
                             customBorder: const CircleBorder(),
-                            onTap: () => widget.onNavigateTab(3),
+                            onTap: () => _openPrayerTimes(context),
                             child: Container(
                               width: 32,
                               height: 32,
@@ -905,15 +923,15 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                     // Embedded Glassmorphic Next Prayer Card
                     InkWell(
                       borderRadius: BorderRadius.circular(22),
-                      onTap: () => widget.onNavigateTab(3),
+                      onTap: () => _openPrayerTimes(context),
                       child: Container(
                         width: double.infinity,
                         padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF14281C).withValues(alpha: 0.72),
+                          color: palette.primaryDark.withValues(alpha: 0.72),
                           borderRadius: BorderRadius.circular(22),
                           border: Border.all(
-                            color: AppColors.goldLight.withValues(alpha: 0.45),
+                            color: palette.accentLight.withValues(alpha: 0.45),
                             width: 1.0,
                           ),
                           boxShadow: [
@@ -1111,18 +1129,19 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     bool isAr,
     bool isDark,
   ) {
+    final palette = context.palette;
     final entries = prayer.schedule.entries;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.nightCard : AppColors.softCardElevated,
+        color: palette.card,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.goldHairline, width: 0.8),
+        border: Border.all(color: palette.border, width: 0.8),
         boxShadow: [
           BoxShadow(
             color: isDark
                 ? Colors.black.withValues(alpha: 0.24)
-                : AppColors.deepForestOlive.withValues(alpha: 0.04),
+                : palette.primary.withValues(alpha: 0.04),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -1137,20 +1156,16 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           return Expanded(
             child: InkWell(
               borderRadius: BorderRadius.circular(14),
-              onTap: () => widget.onNavigateTab(3),
+              onTap: () => _openPrayerTimes(context),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 240),
                 padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
                 decoration: BoxDecoration(
-                  color: isNext
-                      ? (isDark
-                          ? AppColors.deepForestOliveMid
-                          : AppColors.softSand)
-                      : Colors.transparent,
+                  color: isNext ? palette.pill : Colors.transparent,
                   borderRadius: BorderRadius.circular(14),
                   border: isNext
                       ? Border.all(
-                          color: AppColors.sandWarmGold.withValues(alpha: 0.65),
+                          color: palette.accent.withValues(alpha: 0.65),
                           width: 0.9,
                         )
                       : null,
@@ -1162,16 +1177,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                       _prayerIcon(entry.name),
                       size: 16,
                       color: isNext
-                          ? (isDark
-                              ? AppColors.goldLight
-                              : AppColors.deepForestOlive)
+                          ? palette.primary
                           : (isPassed
-                              ? (isDark
-                                  ? AppColors.nightMuted.withValues(alpha: 0.5)
-                                  : AppColors.mutedOlive.withValues(alpha: 0.5))
-                              : (isDark
-                                  ? AppColors.sageLight
-                                  : AppColors.calmSageGreen)),
+                              ? palette.muted.withValues(alpha: 0.5)
+                              : palette.accent),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -1182,18 +1191,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                         fontSize: 10.5,
                         fontWeight: isNext ? FontWeight.w800 : FontWeight.w600,
                         color: isNext
-                            ? (isDark
-                                ? AppColors.goldLight
-                                : AppColors.deepForestOlive)
+                            ? palette.primary
                             : (isPassed
-                                ? (isDark
-                                    ? AppColors.nightMuted
-                                        .withValues(alpha: 0.65)
-                                    : AppColors.mutedOlive
-                                        .withValues(alpha: 0.65))
-                                : (isDark
-                                    ? AppColors.nightText
-                                    : AppColors.darkCharcoal)),
+                                ? palette.muted.withValues(alpha: 0.65)
+                                : palette.text),
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -1204,13 +1205,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                         fontFamily: 'Inter',
                         fontSize: 10,
                         fontWeight: FontWeight.w700,
-                        color: isNext
-                            ? (isDark
-                                ? AppColors.goldLight
-                                : AppColors.deepForestOlive)
-                            : (isDark
-                                ? AppColors.nightMuted
-                                : AppColors.mutedOlive),
+                        color: isNext ? palette.primary : palette.muted,
                       ),
                     ),
                   ],
@@ -1351,7 +1346,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                       '﴿ ${data.ayah.text} ﴾',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontFamily: 'Amiri',
+                        fontFamily: 'KFGQPCHafs',
+                        fontFamilyFallback: const ['Amiri'],
                         fontSize: 22,
                         height: 1.95,
                         fontWeight: FontWeight.w700,

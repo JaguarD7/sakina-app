@@ -114,7 +114,8 @@ class _RuqyahScreenState extends State<RuqyahScreen>
                     item.arabicText,
                     textAlign: TextAlign.right,
                     style: TextStyle(
-                      fontFamily: 'Amiri',
+                      fontFamily: item.isQuran ? 'KFGQPCHafs' : 'Amiri',
+                      fontFamilyFallback: const ['Amiri'],
                       fontSize: 20,
                       height: 1.9,
                       color: done ? mutedColor : textColor,

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 
 /// Subtle tiled 8-point Islamic geometric star pattern for hero cards and banners.
 class ArabesquePatternPainter extends CustomPainter {
@@ -635,15 +636,15 @@ class LanguageTogglePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final useDark =
-        darkSurface || Theme.of(context).brightness == Brightness.dark;
+    final palette = context.palette;
+    final useDark = darkSurface || palette.isDark;
     final bg = useDark
         ? Colors.white.withValues(alpha: 0.12)
-        : AppColors.softCardTint;
+        : palette.surface;
     final border = useDark
-        ? AppColors.goldLight.withValues(alpha: 0.42)
-        : AppColors.goldHairline;
-    final fg = useDark ? AppColors.warmOffWhite : AppColors.deepForestOlive;
+        ? palette.accentLight.withValues(alpha: 0.42)
+        : palette.border;
+    final fg = useDark ? AppColors.warmOffWhite : palette.primary;
 
     return Material(
       color: Colors.transparent,
@@ -667,7 +668,7 @@ class LanguageTogglePill extends StatelessWidget {
               Icon(
                 Icons.language_rounded,
                 size: 14,
-                color: useDark ? AppColors.goldLight : AppColors.sandWarmGold,
+                color: useDark ? palette.accentLight : palette.accent,
               ),
               const SizedBox(width: 4),
               Text(
@@ -703,16 +704,16 @@ class DarkModeToggleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final useDark =
-        darkSurface || isDark || Theme.of(context).brightness == Brightness.dark;
+    final palette = context.palette;
+    final useDark = darkSurface || isDark || palette.isDark;
     final bg = useDark
         ? Colors.white.withValues(alpha: 0.12)
-        : AppColors.softCardTint;
+        : palette.surface;
     final border = useDark
-        ? AppColors.goldLight.withValues(alpha: 0.42)
-        : AppColors.goldHairline;
+        ? palette.accentLight.withValues(alpha: 0.42)
+        : palette.border;
     final iconColor =
-        isDark ? AppColors.goldLight : (useDark ? AppColors.warmOffWhite : AppColors.deepForestOlive);
+        isDark ? palette.accentLight : (useDark ? AppColors.warmOffWhite : palette.primary);
 
     final btn = Material(
       color: Colors.transparent,
@@ -744,8 +745,8 @@ class DarkModeToggleButton extends StatelessWidget {
   }
 }
 
-/// Reusable luxury card with warm tinted surface (or deep emerald in dark mode)
-/// and thin champagne-gold border.
+/// Reusable luxury card with warm tinted surface (or deep night card in dark mode)
+/// and theme-harmonized thin accent border.
 class SakinaCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -770,8 +771,8 @@ class SakinaCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final defaultColor = isDark ? AppColors.nightCard : AppColors.softCardElevated;
+    final palette = context.palette;
+    final defaultColor = palette.card;
 
     Widget content = Padding(padding: padding, child: child);
     if (showArabesque) {
@@ -780,8 +781,10 @@ class SakinaCard extends StatelessWidget {
           Positioned.fill(
             child: ClipRRect(
               borderRadius: BorderRadius.circular(borderRadius),
-              child: const CustomPaint(
-                painter: ArabesquePatternPainter(color: Color(0x14D4AF37)),
+              child: CustomPaint(
+                painter: ArabesquePatternPainter(
+                  color: palette.accent.withValues(alpha: 0.09),
+                ),
               ),
             ),
           ),
@@ -798,15 +801,15 @@ class SakinaCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(borderRadius),
         border: Border.all(
           color: gradient != null
-              ? AppColors.sandWarmGold.withValues(alpha: 0.40)
-              : AppColors.goldHairline,
+              ? palette.accent.withValues(alpha: 0.42)
+              : palette.border,
           width: 0.9,
         ),
         boxShadow: [
           BoxShadow(
-            color: isDark
+            color: palette.isDark
                 ? Colors.black.withValues(alpha: gradient != null ? 0.34 : 0.24)
-                : AppColors.deepForestOlive
+                : palette.primary
                     .withValues(alpha: gradient != null ? 0.16 : 0.05),
             blurRadius: gradient != null ? 22 : 12,
             offset: const Offset(0, 5),

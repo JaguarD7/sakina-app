@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_theme.dart';
 import '../../data/models/prayer_models.dart';
 import '../../providers/adhan_audio_provider.dart';
 import '../../providers/athkar_provider.dart';
@@ -23,8 +24,8 @@ import '../quran/surah_reader_screen.dart';
 import '../settings/settings_screen.dart';
 import '../spiritual/hadith_screen.dart';
 
-/// Persistent 6-tab navigation shell with dedicated Prayer Times & Qibla tabs,
-/// widget deep-link routing, and lifecycle GPS sync.
+/// Persistent 5-tab navigation shell with dedicated Qibla tab,
+/// push-based Prayer Times screen, widget deep-link routing, and lifecycle GPS sync.
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
 
@@ -75,10 +76,16 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     if (uri.scheme != 'sakina') return;
     switch (uri.host) {
       case 'prayers':
-        _switchTab(3);
+        _switchTab(0);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const PrayerQiblaScreen()),
+          );
+        });
         break;
       case 'qibla':
-        _switchTab(4);
+        _switchTab(3);
         break;
       case 'athkar':
         _switchTab(2);
@@ -120,8 +127,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     if (index == _selectedIndex) return;
     HapticFeedback.selectionClick();
     final prayer = context.read<PrayerProvider>();
-    final entersGeoTab = index == 3 || index == 4;
-    final leavesGeoTab = (_selectedIndex == 3 || _selectedIndex == 4) && !entersGeoTab;
+    final entersGeoTab = index == 3;
+    final leavesGeoTab = _selectedIndex == 3 && !entersGeoTab;
 
     setState(() => _selectedIndex = index);
 
@@ -144,13 +151,11 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsProvider>();
     final isAr = settings.isArabic;
-    final isDark = settings.isDarkMode;
 
     final screens = [
       HomeScreen(onNavigateTab: _switchTab),
       const QuranScreen(),
       const AthkarScreen(),
-      const PrayerQiblaScreen(),
       const QiblaScreen(),
       const SettingsScreen(),
     ];
@@ -172,11 +177,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         label: isAr ? 'الأذكار' : 'Athkar',
       ),
       _NavItem(
-        icon: Icons.schedule_rounded,
-        activeIcon: Icons.watch_later_rounded,
-        label: isAr ? 'المواقيت' : 'Prayer',
-      ),
-      _NavItem(
         icon: Icons.explore_outlined,
         activeIcon: Icons.explore_rounded,
         label: isAr ? 'القبلة' : 'Qibla',
@@ -188,11 +188,12 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       ),
     ];
 
-    final activeFg = isDark ? AppColors.goldLight : AppColors.deepForestOlive;
-    final inactiveFg = isDark ? AppColors.nightMuted : AppColors.mutedOlive;
-    final activePill = isDark
-        ? AppColors.goldLight.withValues(alpha: 0.16)
-        : AppColors.pastelSage.withValues(alpha: 0.72);
+    final palette = context.palette;
+    final activeFg = palette.primary;
+    final inactiveFg = palette.muted;
+    final activePill = palette.isDark
+        ? palette.primary.withValues(alpha: 0.16)
+        : palette.pill.withValues(alpha: 0.85);
 
     return Scaffold(
       body: Stack(
@@ -222,10 +223,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                         vertical: 10,
                       ),
                       decoration: BoxDecoration(
-                        gradient: AppColors.heroGradient,
+                        gradient: palette.heroGradient,
                         borderRadius: BorderRadius.circular(18),
                         border: Border.all(
-                          color: AppColors.mutedChampagneGold,
+                          color: palette.accent,
                           width: 1.1,
                         ),
                         boxShadow: [
@@ -238,9 +239,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                       ),
                       child: Row(
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.mosque_rounded,
-                            color: AppColors.mutedChampagneGold,
+                            color: palette.accentLight,
                             size: 24,
                           ),
                           const SizedBox(width: 10),
@@ -253,8 +254,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                                   title,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: AppColors.goldLight,
+                                  style: TextStyle(
+                                    color: palette.accentLight,
                                     fontSize: 13,
                                     fontWeight: FontWeight.w800,
                                   ),
@@ -272,21 +273,21 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                             ),
                           ),
                           if (adhan.isLoading)
-                            const Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 6),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 6),
                               child: SizedBox(
                                 width: 16,
                                 height: 16,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
-                                  color: AppColors.goldLight,
+                                  color: palette.accentLight,
                                 ),
                               ),
                             ),
                           FilledButton.tonal(
                             style: FilledButton.styleFrom(
-                              backgroundColor: AppColors.mutedChampagneGold,
-                              foregroundColor: AppColors.deepForestOliveDark,
+                              backgroundColor: palette.accentLight,
+                              foregroundColor: palette.primaryDark,
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 12,
                                 vertical: 6,
@@ -314,20 +315,20 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
-          color: isDark ? AppColors.nightCard : AppColors.softCardElevated,
+          color: palette.card,
           border: Border(
             top: BorderSide(
-              color: isDark
-                  ? AppColors.sandWarmGold.withValues(alpha: 0.35)
-                  : AppColors.goldHairline,
+              color: palette.isDark
+                  ? palette.accent.withValues(alpha: 0.35)
+                  : palette.border,
               width: 0.9,
             ),
           ),
           boxShadow: [
             BoxShadow(
-              color: isDark
+              color: palette.isDark
                   ? Colors.black.withValues(alpha: 0.32)
-                  : AppColors.deepForestOlive.withValues(alpha: 0.06),
+                  : palette.primary.withValues(alpha: 0.06),
               blurRadius: 16,
               offset: const Offset(0, -3),
             ),
@@ -336,7 +337,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         child: SafeArea(
           top: false,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: List.generate(navItems.length, (i) {
@@ -359,7 +360,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                         children: [
                           Icon(
                             active ? item.activeIcon : item.icon,
-                            size: 20,
+                            size: 21,
                             color: active ? activeFg : inactiveFg,
                           ),
                           const SizedBox(height: 2),
@@ -368,7 +369,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 9.5,
+                              fontSize: 10.5,
                               fontWeight:
                                   active ? FontWeight.w800 : FontWeight.w500,
                               color: active ? activeFg : inactiveFg,

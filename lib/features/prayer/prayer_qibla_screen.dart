@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/utils/arabic_utils.dart';
 import '../../core/widgets/arabesque_painter.dart';
 import '../../data/models/prayer_models.dart';
@@ -190,6 +191,7 @@ class _PrayerQiblaScreenState extends State<PrayerQiblaScreen> {
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsProvider>();
     final prayer = context.watch<PrayerProvider>();
+    final palette = context.palette;
     final isAr = settings.isArabic;
     final isDark = settings.isDarkMode;
     final titleColor = isDark ? AppColors.goldLight : AppColors.deepForestOlive;
@@ -197,40 +199,43 @@ class _PrayerQiblaScreenState extends State<PrayerQiblaScreen> {
     final mutedColor = isDark ? AppColors.nightMuted : AppColors.mutedOlive;
     final nextName = prayer.nextPrayer.name;
 
-    return SafeArea(
-      child: ListView(
+    return Scaffold(
+      backgroundColor: palette.bg,
+      appBar: AppBar(
+        backgroundColor: palette.isDark ? palette.card : palette.primary,
+        foregroundColor: palette.accentLight,
+        title: Text(
+          isAr ? 'مواقيت الصلاة والتنبيهات' : 'Prayer Times & Alerts',
+          style: TextStyle(
+            fontFamily: isAr ? 'Amiri' : 'Inter',
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+            color: palette.accentLight,
+          ),
+        ),
+        actions: [
+          DarkModeToggleButton(
+            isDark: isDark,
+            darkSurface: true,
+            tooltip: isAr ? 'الوضع الليلي' : 'Dark Mode',
+            onToggle: settings.toggleDarkMode,
+          ),
+          const SizedBox(width: 6),
+          LanguageTogglePill(
+            isArabic: isAr,
+            darkSurface: true,
+            onToggle: () async {
+              await settings.setLanguage(isAr ? 'en' : 'ar');
+              await prayer.syncWidgetNow();
+            },
+          ),
+          const SizedBox(width: 10),
+        ],
+      ),
+      body: ListView(
         physics: const BouncingScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  isAr ? 'مواقيت الصلاة' : 'Prayer Times',
-                  style: TextStyle(
-                    fontFamily: 'Amiri',
-                    fontSize: 28,
-                    fontWeight: FontWeight.w700,
-                    color: titleColor,
-                  ),
-                ),
-              ),
-              DarkModeToggleButton(
-                isDark: isDark,
-                tooltip: isAr ? 'الوضع الليلي' : 'Dark Mode',
-                onToggle: settings.toggleDarkMode,
-              ),
-              const SizedBox(width: 6),
-              LanguageTogglePill(
-                isArabic: isAr,
-                onToggle: () async {
-                  await settings.setLanguage(isAr ? 'en' : 'ar');
-                  await prayer.syncWidgetNow();
-                },
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
 
           // Location Banner
           SakinaCard(

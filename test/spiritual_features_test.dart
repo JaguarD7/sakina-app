@@ -1,7 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sakina/core/theme/app_colors.dart';
+import 'package:sakina/core/theme/app_theme.dart';
 import 'package:sakina/data/models/prayer_models.dart';
 import 'package:sakina/data/models/spiritual_models.dart';
 import 'package:sakina/data/repositories/hadith_repository.dart';
+import 'package:sakina/data/repositories/mood_remedy_repository.dart';
 import 'package:sakina/data/repositories/names_of_allah_repository.dart';
 import 'package:sakina/data/repositories/ruqyah_repository.dart';
 
@@ -187,6 +190,61 @@ void main() {
 
       final dhikrHits = HadithRepository.byCategory(HadithCategory.dhikr);
       expect(dhikrHits, isNotEmpty);
+    });
+  });
+
+  group('MoodRemedyRepository', () {
+    test('contains 8 unique entries with non-empty fields and positive target', () {
+      expect(MoodRemedyRepository.all.length, 8);
+      final ids = <String>{};
+      for (final item in MoodRemedyRepository.all) {
+        expect(ids.add(item.id), isTrue, reason: 'Duplicate id: ${item.id}');
+        expect(item.titleAr.trim(), isNotEmpty);
+        expect(item.titleEn.trim(), isNotEmpty);
+        expect(item.subtitleAr.trim(), isNotEmpty);
+        expect(item.subtitleEn.trim(), isNotEmpty);
+        expect(item.ayahAr.trim(), isNotEmpty);
+        expect(item.ayahRefAr.trim(), isNotEmpty);
+        expect(item.ayahRefEn.trim(), isNotEmpty);
+        expect(item.duaAr.trim(), isNotEmpty);
+        expect(item.duaEn.trim(), isNotEmpty);
+        expect(item.duaSourceAr.trim(), isNotEmpty);
+        expect(item.duaSourceEn.trim(), isNotEmpty);
+        expect(item.dhikrAr.trim(), isNotEmpty);
+        expect(item.dhikrTarget, greaterThan(0));
+      }
+      expect(MoodRemedyRepository.byId('unknown').id, 'anxiety');
+    });
+  });
+
+  group('AppThemeStyle & SakinaPalette', () {
+    test('resolves all 4 theme styles in light and dark modes with extension attached', () {
+      expect(AppThemeStyle.values.length, 4);
+      expect(AppThemeStyleX.fromId('rose'), AppThemeStyle.rose);
+      expect(AppThemeStyleX.fromId('lavender'), AppThemeStyle.lavender);
+      expect(AppThemeStyleX.fromId('sapphire'), AppThemeStyle.sapphire);
+      expect(AppThemeStyleX.fromId('emerald'), AppThemeStyle.emerald);
+      expect(AppThemeStyleX.fromId('unknown_style'), AppThemeStyle.emerald);
+
+      for (final style in AppThemeStyle.values) {
+        final lightP = SakinaPalette.resolve(style, isDark: false);
+        final darkP = SakinaPalette.resolve(style, isDark: true);
+        expect(lightP.isDark, isFalse);
+        expect(darkP.isDark, isTrue);
+        expect(lightP.style, style);
+        expect(darkP.style, style);
+
+        final lightTheme = AppTheme.buildLightTheme(isArabic: true, style: style);
+        final darkTheme = AppTheme.buildDarkTheme(isArabic: false, style: style);
+        expect(lightTheme.extension<SakinaPalette>(), isNotNull);
+        expect(darkTheme.extension<SakinaPalette>(), isNotNull);
+      }
+
+      // Preserve classic emerald dark background expected by existing widgets/tests
+      final emeraldDark =
+          SakinaPalette.resolve(AppThemeStyle.emerald, isDark: true);
+      expect(emeraldDark.bg, AppColors.nightBg);
+      expect(emeraldDark.card, AppColors.nightCard);
     });
   });
 }

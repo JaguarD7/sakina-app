@@ -103,7 +103,7 @@ class UpdateService {
       final bn = int.tryParse(info.buildNumber) ?? 1;
       return (versionName: info.version, buildNumber: bn);
     } catch (_) {
-      return (versionName: '2.2.0', buildNumber: 18);
+      return (versionName: '2.3.0', buildNumber: 19);
     }
   }
 

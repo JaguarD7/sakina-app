@@ -277,7 +277,8 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
                         '${ayah.text} ${ArabicUtils.formatAyahNumber(ayah.numberInSurah)}',
                         textAlign: TextAlign.right,
                         style: TextStyle(
-                          fontFamily: 'Amiri',
+                          fontFamily: 'KFGQPCHafs',
+                          fontFamilyFallback: const ['Amiri'],
                           fontSize: 22,
                           height: 2.0,
                           color: textColor,
@@ -993,7 +994,8 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
                         '${ayah.text} ${ArabicUtils.formatAyahNumber(ayah.numberInSurah)}',
                         textAlign: TextAlign.right,
                         style: TextStyle(
-                          fontFamily: 'Amiri',
+                          fontFamily: 'KFGQPCHafs',
+                          fontFamilyFallback: const ['Amiri'],
                           fontSize: settings.quranFontSize,
                           height: 2.0,
                           color: fg,
@@ -1207,6 +1209,7 @@ class _MushafPaperPageState extends State<_MushafPaperPage> {
                                       '${ArabicUtils.formatAyahNumber(a.numberInSurah)} ',
                                   recognizer: rec,
                                   style: TextStyle(
+                                    fontFamily: 'Amiri',
                                     color: night
                                         ? AppColors.goldLight
                                         : AppColors.sandWarmGold,
@@ -1258,10 +1261,11 @@ class _MushafPaperPageState extends State<_MushafPaperPage> {
                                     Padding(
                                       padding: const EdgeInsets.only(bottom: 8),
                                       child: Text(
-                                        'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
+                                        'بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ',
                                         textAlign: TextAlign.center,
                                         style: TextStyle(
-                                          fontFamily: 'Amiri',
+                                          fontFamily: 'KFGQPCHafs',
+                                          fontFamilyFallback: const ['Amiri'],
                                           fontSize: widget.fontSize * 0.94,
                                           color: textColor,
                                         ),
@@ -1275,7 +1279,8 @@ class _MushafPaperPageState extends State<_MushafPaperPage> {
                                       ? TextAlign.center
                                       : TextAlign.justify,
                                   style: TextStyle(
-                                    fontFamily: 'Amiri',
+                                    fontFamily: 'KFGQPCHafs',
+                                    fontFamilyFallback: const ['Amiri'],
                                     fontSize: widget.fontSize,
                                     height: 1.98,
                                     color: textColor,

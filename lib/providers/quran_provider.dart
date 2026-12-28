@@ -37,6 +37,7 @@ class QuranProvider extends ChangeNotifier {
 
   AudioPlaybackMode _playbackMode = AudioPlaybackMode.idle;
   String? _playingQariId;
+  String? _previewingQariId;
   int? _playingSurah;
   int? _playingAyah;
   int? _playingGlobalAyah;
@@ -114,6 +115,7 @@ class QuranProvider extends ChangeNotifier {
   AudioPlaybackMode get playbackMode => _playbackMode;
   bool get isSurahMode => _playbackMode == AudioPlaybackMode.surah;
   bool get isSingleAyahMode => _playbackMode == AudioPlaybackMode.singleAyah;
+  String? get previewingQariId => _previewingQariId;
   int? get playingSurah => _playingSurah;
   int? get playingAyah => _playingAyah;
   int? get playingGlobalAyah => _playingGlobalAyah;
@@ -124,9 +126,19 @@ class QuranProvider extends ChangeNotifier {
   Stream<Duration> get audioPositionStream => _audioPlayer.positionStream;
   Stream<Duration?> get audioDurationStream => _audioPlayer.durationStream;
 
+  bool isQariPreviewActive(String qariId) =>
+      _previewingQariId == qariId && (_isAudioPlaying || _isAudioLoading);
+
+  bool isQariPreviewLoading(String qariId) =>
+      _previewingQariId == qariId && _isAudioLoading;
+
+  bool isQariPreviewPlaying(String qariId) =>
+      _previewingQariId == qariId && _isAudioPlaying;
+
   bool isSurahPlaying(int surahNumber) =>
       _playbackMode == AudioPlaybackMode.surah &&
       _playingSurah == surahNumber &&
+      _previewingQariId == null &&
       _isAudioPlaying;
 
   bool isSingleAyahPlaying(int surahNumber, int ayahNumber) =>
@@ -291,7 +303,7 @@ class QuranProvider extends ChangeNotifier {
             _playingAyah != null
         ? '${s.cleanArabicName} • آية $_playingAyah'
         : s.cleanArabicName;
-    final qari = _settings.qari;
+    final qari = QariVoice.byId(_playingQariId ?? _settings.qari.id);
     final subtitle = _settings.isArabic ? qari.nameAr : qari.nameEn;
     unawaited(
       _mediaBridge.updatePlayback(
@@ -345,6 +357,7 @@ class QuranProvider extends ChangeNotifier {
     _playingAyah = null;
     _playingGlobalAyah = null;
     _playingQariId = null;
+    _previewingQariId = null;
     _isAudioPlaying = false;
     _isAudioLoading = false;
   }
@@ -386,6 +399,7 @@ class QuranProvider extends ChangeNotifier {
     _autoAdvanceNextSurah = autoAdvanceNextSurah;
     _playbackMode = AudioPlaybackMode.surah;
     _playingQariId = currentQari.id;
+    _previewingQariId = null;
     _playingSurah = surah.number;
     _playingAyah = null;
     _playingGlobalAyah = null;
@@ -419,6 +433,60 @@ class QuranProvider extends ChangeNotifier {
       _audioError = _settings.isArabic
           ? 'تعذّر تشغيل تلاوة السورة — تحقق من الاتصال بالإنترنت'
           : 'Could not stream Surah recitation — please check internet connection';
+      notifyListeners();
+    }
+  }
+
+  /// Plays Surah Al-Fatihah as a non-destructive audition for [qari]
+  /// WITHOUT changing `_settings.qari`.
+  Future<void> toggleQariPreview(QariVoice qari) async {
+    if (_previewingQariId == qari.id && (_isAudioPlaying || _isAudioLoading)) {
+      await stopAudio();
+      return;
+    }
+
+    _audioError = null;
+    final session = ++_playSessionId;
+    onWillPlay?.call();
+    _advancingSurah = false;
+    _autoAdvanceNextSurah = false;
+    _playbackMode = AudioPlaybackMode.surah;
+    _playingQariId = qari.id;
+    _previewingQariId = qari.id;
+    _playingSurah = 1;
+    _playingAyah = null;
+    _playingGlobalAyah = null;
+    _isAudioLoading = true;
+    notifyListeners();
+
+    try {
+      await _audioPlayer.stop();
+      if (session != _playSessionId) return;
+
+      final localPath = await _downloadService.localPathFor(qari.id, 1);
+      if (session != _playSessionId) return;
+
+      if (localPath != null) {
+        await _audioPlayer.setFilePath(localPath);
+      } else {
+        await _audioPlayer.setUrl(qari.surahAudioUrlFor(1));
+      }
+      if (session != _playSessionId) return;
+
+      unawaited(_audioPlayer.play());
+      _syncMediaNotification();
+    } catch (_) {
+      if (session != _playSessionId) return;
+      _isAudioLoading = false;
+      _isAudioPlaying = false;
+      _previewingQariId = null;
+      _playingQariId = null;
+      _playingSurah = null;
+      _playbackMode = AudioPlaybackMode.idle;
+      unawaited(_mediaBridge.stop());
+      _audioError = _settings.isArabic
+          ? 'تعذّر تشغيل معاينة القارئ — تحقق من الاتصال بالإنترنت'
+          : 'Could not preview reciter — please check internet connection';
       notifyListeners();
     }
   }
@@ -458,6 +526,7 @@ class QuranProvider extends ChangeNotifier {
     _autoAdvanceNextSurah = false;
     _playbackMode = AudioPlaybackMode.singleAyah;
     _playingQariId = currentQari.id;
+    _previewingQariId = null;
     _playingSurah = surah.number;
     _playingAyah = ayah.numberInSurah;
     _playingGlobalAyah = ayah.globalNumber;
