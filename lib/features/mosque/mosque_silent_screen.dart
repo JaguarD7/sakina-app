@@ -24,7 +24,8 @@ class MosqueSilentScreen extends StatefulWidget {
   State<MosqueSilentScreen> createState() => _MosqueSilentScreenState();
 }
 
-class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
+class _MosqueSilentScreenState extends State<MosqueSilentScreen>
+    with WidgetsBindingObserver {
   static const List<int> _radiusPresets = [30, 45, 65, 90];
 
   // Subtle dark-emerald inverted color matrix so OSM Arabic labels stay crisp
@@ -48,11 +49,15 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       final mosque = context.read<MosqueProvider>();
       final settings = context.read<SettingsProvider>();
       await mosque.refreshStatus();
+      if (mosque.enabled && mosque.isAndroid) {
+        unawaited(mosque.checkNow());
+      }
       if (!mounted) return;
       if (mosque.userLat == null && mosque.hasLocationPermission) {
         final ok = await mosque.scanNearbyMosques(isArabic: settings.isArabic);
@@ -65,7 +70,19 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      final mosque = context.read<MosqueProvider>();
+      unawaited(mosque.refreshStatus());
+      if (mosque.enabled && mosque.isAndroid) {
+        unawaited(mosque.checkNow());
+      }
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _mapController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -544,6 +561,95 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
                     color: AppColors.whiteMuted,
                   ),
                 ),
+                if (mosque.isAndroid && mosque.enabled) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 9,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.22),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: AppColors.goldLight.withValues(alpha: 0.28),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.radar_rounded,
+                          size: 18,
+                          color: AppColors.goldLight,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            mosque.nearestMosqueName != null &&
+                                    mosque.nearestDistanceMeters != null
+                                ? (isAr
+                                    ? 'أقرب مسجد: ${mosque.nearestMosqueName} (${_formatDistance(mosque.nearestDistanceMeters, true)})${mosque.lastCheckAccuracy != null ? ' • دقة GPS ±${ArabicUtils.formatInt(mosque.lastCheckAccuracy!.round())} م' : ''}'
+                                    : 'Nearest: ${mosque.nearestMosqueName} (${_formatDistance(mosque.nearestDistanceMeters, false)})${mosque.lastCheckAccuracy != null ? ' • ±${mosque.lastCheckAccuracy!.round()}m' : ''}')
+                                : (isAr
+                                    ? 'جاهز للفحص الفوري — اضغط «فحص الآن» للتأكد داخل المسجد.'
+                                    : 'Ready — tap "Check Now" to verify your current zone.'),
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              height: 1.35,
+                              color: AppColors.warmOffWhite,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            backgroundColor:
+                                Colors.white.withValues(alpha: 0.14),
+                            foregroundColor: AppColors.goldLight,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          onPressed: () async {
+                            HapticFeedback.lightImpact();
+                            final ok = await mosque.checkNow();
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  !ok
+                                      ? (isAr
+                                          ? 'فعّل إذن الموقع أولاً ثم حاول مجدداً.'
+                                          : 'Enable location permission first.')
+                                      : mosque.isSilencedBySakina
+                                          ? (isAr
+                                              ? 'تم رصدك داخل «${mosque.activeMosqueName ?? 'المسجد'}» وتفعيل الصامت بنجاح ✓'
+                                              : 'Inside "${mosque.activeMosqueName ?? 'Mosque'}" — Silent mode active ✓')
+                                          : (isAr
+                                              ? 'تم فحص موقعك بنجاح — أنت حالياً خارج نطاق المساجد المحددة.'
+                                              : 'Location checked — currently outside tracked mosque zones.'),
+                                ),
+                              ),
+                            );
+                          },
+                          child: Text(
+                            isAr ? 'فحص الآن' : 'Check',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 if (mosque.isSilencedBySakina && mosque.isSupportedPlatform) ...[
                   const SizedBox(height: 14),
                   SizedBox(
@@ -626,6 +732,42 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
                     isDark: isDark,
                     onTap: mosque.openAppSettings,
                   ),
+                  if (mosque.isAndroid) ...[
+                    const Divider(indent: 16, endIndent: 16),
+                    _PermissionTile(
+                      icon: Icons.notifications_active_outlined,
+                      title: isAr
+                          ? 'تنبيهات دخول وخروج المسجد'
+                          : 'Mosque Entry & Exit Alerts',
+                      subtitle: mosque.hasNotificationPermission
+                          ? (isAr
+                              ? 'مفعّلة — يصلك تنبيه صامت عند الكتم'
+                              : 'Enabled — silent banner when muted')
+                          : (isAr
+                              ? 'مطلوبة لإظهار تنبيه تفعيل الصامت'
+                              : 'Required to show auto-silent confirmation'),
+                      granted: mosque.hasNotificationPermission,
+                      isDark: isDark,
+                      onTap: mosque.openNotificationSettings,
+                    ),
+                    const Divider(indent: 16, endIndent: 16),
+                    _PermissionTile(
+                      icon: Icons.battery_saver_rounded,
+                      title: isAr
+                          ? 'استثناء البطارية (بلا قيود)'
+                          : 'Battery Optimization (Unrestricted)',
+                      subtitle: mosque.isIgnoringBatteryOptimizations
+                          ? (isAr
+                              ? 'مستثنى — يعمل بثبات في الخلفية'
+                              : 'Unrestricted — reliable background guard')
+                          : (isAr
+                              ? 'مهم جداً حتى لا يوقف النظام المراقبة'
+                              : 'Recommended so Android never pauses detection'),
+                      granted: mosque.isIgnoringBatteryOptimizations,
+                      isDark: isDark,
+                      onTap: mosque.requestIgnoreBatteryOptimizations,
+                    ),
+                  ],
                 ],
               ),
             ),

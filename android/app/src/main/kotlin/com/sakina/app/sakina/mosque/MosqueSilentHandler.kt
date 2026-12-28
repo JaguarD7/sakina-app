@@ -1,34 +1,42 @@
 package com.sakina.app.sakina.mosque
 
-import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import androidx.core.content.ContextCompat
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
 /**
- * Flutter MethodChannel bridge for automatic mosque detection & DND / ringer control.
+ * Flutter MethodChannel bridge for automatic mosque detection, DND / ringer control,
+ * battery optimization exemption, and instant geofence re-checking.
  */
 class MosqueSilentHandler(private val context: Context) : MethodChannel.MethodCallHandler {
     companion object {
         const val CHANNEL = "com.sakina.app.sakina/mosque_silent"
     }
 
+    @SuppressLint("BatteryLife")
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "getStatus" -> {
+                val acc = MosqueSilentStore.getLastCheckAccuracy(context)
+                val dist = MosqueSilentStore.getNearestMosqueDist(context)
                 result.success(
                     mapOf(
                         "hasDndPermission" to MosqueSilentStore.hasDndPermission(context),
+                        "hasNotificationPermission" to MosqueSilentStore.hasNotificationPermission(context),
+                        "isIgnoringBatteryOptimizations" to MosqueSilentStore.isIgnoringBatteryOptimizations(context),
                         "isServiceRunning" to MosqueMonitorService.isRunning,
                         "isSilencedBySakina" to MosqueSilentStore.isSilencedBySakina(context),
                         "activeMosqueName" to MosqueSilentStore.getActiveMosqueName(context),
-                        "ringerMode" to MosqueSilentStore.getCurrentRingerMode(context)
+                        "ringerMode" to MosqueSilentStore.getCurrentRingerMode(context),
+                        "lastCheckAccuracy" to (if (acc >= 0f) acc.toDouble() else null),
+                        "lastCheckMs" to MosqueSilentStore.getLastCheckMs(context),
+                        "nearestMosqueName" to MosqueSilentStore.getNearestMosqueName(context),
+                        "nearestDistanceMeters" to dist
                     )
                 )
             }
@@ -43,6 +51,51 @@ class MosqueSilentHandler(private val context: Context) : MethodChannel.MethodCa
                     result.success(true)
                 } catch (e: Exception) {
                     result.error("DND_SETTINGS_ERR", e.message, null)
+                }
+            }
+            "openNotificationSettings" -> {
+                try {
+                    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                    } else {
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:${context.packageName}")
+                        ).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                    }
+                    context.startActivity(intent)
+                    result.success(true)
+                } catch (e: Exception) {
+                    result.error("NOTIF_SETTINGS_ERR", e.message, null)
+                }
+            }
+            "requestIgnoreBatteryOptimizations" -> {
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        val intent = Intent(
+                            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            Uri.parse("package:${context.packageName}")
+                        ).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        context.startActivity(intent)
+                    }
+                    result.success(true)
+                } catch (_: Exception) {
+                    try {
+                        val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        context.startActivity(fallback)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("BATTERY_SETTINGS_ERR", e.message, null)
+                    }
                 }
             }
             "openAppSettings" -> {
@@ -72,34 +125,52 @@ class MosqueSilentHandler(private val context: Context) : MethodChannel.MethodCa
                     MosqueSilentStore.saveMosquesJson(context, mosquesJson)
                 }
 
-                val hasLoc = ContextCompat.checkSelfPermission(
-                    context, Manifest.permission.ACCESS_FINE_LOCATION
-                ) == PackageManager.PERMISSION_GRANTED ||
-                    ContextCompat.checkSelfPermission(
-                        context, Manifest.permission.ACCESS_COARSE_LOCATION
-                    ) == PackageManager.PERMISSION_GRANTED
-
                 try {
-                    if (enabled && hasLoc) {
-                        MosqueMonitorService.start(context)
+                    if (enabled && MosqueSilentStore.hasLocationPermission(context)) {
+                        // Force an immediate fresh GPS check so users ALREADY inside a mosque get silenced right away.
+                        MosqueMonitorService.checkNow(context)
                     } else if (!enabled) {
-                        MosqueMonitorService.stop(context)
+                        MosqueMonitorService.stopAndRestore(context)
                     }
                     result.success(true)
                 } catch (e: Exception) {
                     result.error("SERVICE_ERR", e.message, null)
                 }
             }
+            "checkNow" -> {
+                try {
+                    if (MosqueSilentStore.isEnabled(context) &&
+                        MosqueSilentStore.hasLocationPermission(context)
+                    ) {
+                        MosqueMonitorService.checkNow(context)
+                        result.success(true)
+                    } else {
+                        result.success(false)
+                    }
+                } catch (e: Exception) {
+                    result.error("CHECK_ERR", e.message, null)
+                }
+            }
             "enterSilentNow" -> {
                 val mosqueName = call.argument<String>("mosqueName") ?: "المسجد"
                 val actionMode = call.argument<String>("actionMode")
                     ?: MosqueSilentStore.getActionMode(context)
-                val ok = MosqueSilentStore.enterSilentMode(context, mosqueName, actionMode)
+                val ok = MosqueSilentStore.enterSilentMode(
+                    context = context,
+                    mosqueName = mosqueName,
+                    mode = actionMode,
+                    mosqueId = "manual_test",
+                    notify = true
+                )
                 MosqueMonitorService.refreshNotification(context)
                 result.success(ok)
             }
             "restoreSoundNow" -> {
-                val ok = MosqueSilentStore.restorePreviousSoundMode(context)
+                val ok = MosqueSilentStore.restorePreviousSoundMode(
+                    context = context,
+                    isManualOverride = true,
+                    notify = false
+                )
                 MosqueMonitorService.refreshNotification(context)
                 result.success(ok)
             }

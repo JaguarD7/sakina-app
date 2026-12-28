@@ -25,11 +25,17 @@ class MosqueProvider extends ChangeNotifier {
   List<MosquePlace> _discoveredMosques = const [];
 
   bool _hasDndPermission = false;
+  bool _hasNotificationPermission = true;
+  bool _isIgnoringBatteryOptimizations = true;
   bool _hasLocationPermission = false;
   bool _hasBackgroundLocationPermission = false;
   bool _isServiceRunning = false;
   bool _isSilencedBySakina = false;
   String? _activeMosqueName;
+  double? _lastCheckAccuracy;
+  int _lastCheckMs = 0;
+  String? _nearestMosqueName;
+  double? _nearestDistanceMeters;
   bool _isScanning = false;
   double? _userLat;
   double? _userLng;
@@ -43,6 +49,9 @@ class MosqueProvider extends ChangeNotifier {
   }) : _service = service ?? MosqueService() {
     _loadFromStorage();
     unawaited(refreshStatus());
+    if (_enabled) {
+      unawaited(_syncNative());
+    }
   }
 
   bool get isSupportedPlatform => _service.isSupportedPlatform;
@@ -76,11 +85,17 @@ class MosqueProvider extends ChangeNotifier {
   }
 
   bool get hasDndPermission => _hasDndPermission;
+  bool get hasNotificationPermission => _hasNotificationPermission;
+  bool get isIgnoringBatteryOptimizations => _isIgnoringBatteryOptimizations;
   bool get hasLocationPermission => _hasLocationPermission;
   bool get hasBackgroundLocationPermission => _hasBackgroundLocationPermission;
   bool get isServiceRunning => _isServiceRunning;
   bool get isSilencedBySakina => _isSilencedBySakina;
   String? get activeMosqueName => _activeMosqueName;
+  double? get lastCheckAccuracy => _lastCheckAccuracy;
+  int get lastCheckMs => _lastCheckMs;
+  String? get nearestMosqueName => _nearestMosqueName;
+  double? get nearestDistanceMeters => _nearestDistanceMeters;
   bool get isScanning => _isScanning;
   double? get userLat => _userLat;
   double? get userLng => _userLng;
@@ -163,9 +178,15 @@ class MosqueProvider extends ChangeNotifier {
     if (isSupportedPlatform) {
       final status = await _service.getStatus();
       _hasDndPermission = status.hasDndPermission;
+      _hasNotificationPermission = status.hasNotificationPermission;
+      _isIgnoringBatteryOptimizations = status.isIgnoringBatteryOptimizations;
       _isServiceRunning = status.isServiceRunning;
       _isSilencedBySakina = status.isSilencedBySakina;
       _activeMosqueName = status.activeMosqueName;
+      _lastCheckAccuracy = status.lastCheckAccuracy;
+      _lastCheckMs = status.lastCheckMs;
+      _nearestMosqueName = status.nearestMosqueName;
+      _nearestDistanceMeters = status.nearestDistanceMeters;
     }
 
     notifyListeners();
@@ -395,8 +416,24 @@ class MosqueProvider extends ChangeNotifier {
     return ok;
   }
 
+  Future<bool> checkNow() async {
+    if (!isSupportedPlatform) return false;
+    final ok = await _service.checkNow();
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    await refreshStatus();
+    return ok;
+  }
+
   Future<void> openDndSettings() async {
     await _service.openDndSettings();
+  }
+
+  Future<void> openNotificationSettings() async {
+    await _service.openNotificationSettings();
+  }
+
+  Future<void> requestIgnoreBatteryOptimizations() async {
+    await _service.requestIgnoreBatteryOptimizations();
   }
 
   Future<void> openAppSettings() async {

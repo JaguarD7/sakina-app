@@ -1,6 +1,5 @@
 package com.sakina.app.sakina.mosque
 
-import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -8,14 +7,16 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
+import android.os.CancellationSignal
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.sakina.app.sakina.MainActivity
@@ -28,16 +29,36 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Lightweight Foreground Service that discovers nearby mosques automatically via
- * Esri ArcGIS World GeocodeServer (commercial POIs) + expanded OpenStreetMap Overpass mirrors,
- * silences the device upon entering a mosque circle or user-drawn polygon zone, and restores
- * the previous sound mode on exit (with hysteresis to avoid flicker).
+ * Rock-solid Foreground Service for Android Mosque Auto-Silent.
+ *
+ * Key reliability guarantees:
+ * - Zero displacement threshold (`minDistance = 0f`) + immediate fresh active fix on start/check
+ *   so users who are ALREADY inside a mosque are detected and silenced immediately.
+ * - Indoor-friendly accuracy filter (accepts Wi-Fi/Cell/Fused fixes up to 150m indoors while
+ *   preventing coarse pings from overwriting fresh GPS fixes).
+ * - Actual system state verification: re-enforces silent mode if the phone reverted to Normal
+ *   while still inside the mosque (unless the user tapped "إعادة الصوت" for this visit).
+ * - 2-sample exit debounce so indoor GPS jitter never unsilences the phone mid-prayer.
+ * - Never restores sound on unexpected OS service destruction (only on explicit disable/stop).
+ * - Dedicated high-priority silent enter alert + soft exit alert Arabic notifications.
  */
 class MosqueMonitorService : Service(), LocationListener {
 
     companion object {
         const val CHANNEL_ID = "sakina_mosque_guard"
         const val NOTIFICATION_ID = 4107
+
+        const val ACTION_START = "com.sakina.app.sakina.MOSQUE_START"
+        const val ACTION_CHECK_NOW = "com.sakina.app.sakina.MOSQUE_CHECK_NOW"
+        const val ACTION_STOP_AND_RESTORE = "com.sakina.app.sakina.MOSQUE_STOP_AND_RESTORE"
+
+        private const val LOCATION_INTERVAL_MS = 8_000L
+        private const val WATCHDOG_INTERVAL_MS = 20_000L
+        private const val STALE_FIX_THRESHOLD_MS = 25_000L
+        private const val MAX_INITIAL_CACHE_AGE_MS = 5L * 60L * 1000L
+        private const val HARD_MAX_ACCURACY_M = 250f
+        private const val ENTRY_MAX_ACCURACY_M = 150f
+        private const val EXIT_MAX_ACCURACY_M = 90f
 
         @Volatile
         var isRunning: Boolean = false
@@ -50,13 +71,38 @@ class MosqueMonitorService : Service(), LocationListener {
         )
 
         fun start(context: Context) {
-            val intent = Intent(context, MosqueMonitorService::class.java)
+            val intent = Intent(context, MosqueMonitorService::class.java).apply {
+                action = ACTION_START
+            }
             ContextCompat.startForegroundService(context, intent)
         }
 
+        fun checkNow(context: Context) {
+            val intent = Intent(context, MosqueMonitorService::class.java).apply {
+                action = ACTION_CHECK_NOW
+            }
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun stopAndRestore(context: Context) {
+            val intent = Intent(context, MosqueMonitorService::class.java).apply {
+                action = ACTION_STOP_AND_RESTORE
+            }
+            if (isRunning) {
+                context.startService(intent)
+            } else {
+                MosqueSilentStore.restorePreviousSoundMode(
+                    context = context,
+                    isManualOverride = false,
+                    notify = false
+                )
+                MosqueSilentStore.clearManualOverride(context)
+                context.stopService(Intent(context, MosqueMonitorService::class.java))
+            }
+        }
+
         fun stop(context: Context) {
-            val intent = Intent(context, MosqueMonitorService::class.java)
-            context.stopService(intent)
+            stopAndRestore(context)
         }
 
         fun refreshNotification(context: Context) {
@@ -67,6 +113,7 @@ class MosqueMonitorService : Service(), LocationListener {
 
         private fun buildNotification(context: Context): Notification {
             ensureChannel(context)
+            MosqueSilentStore.ensureAlertChannels(context)
             val isSilenced = MosqueSilentStore.isSilencedBySakina(context)
             val activeName = MosqueSilentStore.getActiveMosqueName(context) ?: "المسجد"
 
@@ -84,7 +131,8 @@ class MosqueMonitorService : Service(), LocationListener {
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setOngoing(true)
                 .setSilent(true)
-                .setPriority(NotificationCompat.PRIORITY_MIN)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setContentIntent(launchPi)
 
             if (isSilenced) {
@@ -97,14 +145,20 @@ class MosqueMonitorService : Service(), LocationListener {
                     restoreIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
+                val isVibrate = MosqueSilentStore.getActionMode(context) == "vibrate"
+                val title = if (isVibrate) {
+                    "وضع الاهتزاز نشط • $activeName"
+                } else {
+                    "الوضع الصامت نشط • $activeName"
+                }
                 builder
-                    .setContentTitle("الوضع الصامت نشط • $activeName")
+                    .setContentTitle(title)
                     .setContentText("سيُعاد الصوت تلقائياً فور مغادرة المسجد")
                     .addAction(0, "إعادة الصوت", restorePi)
             } else {
                 builder
                     .setContentTitle("حارس المسجد نشط")
-                    .setContentText("يتعرف تلقائياً على المساجد القريبة لتفعيل الصامت")
+                    .setContentText("يراقب نطاق المساجد تلقائياً لتفعيل الوضع الصامت")
             }
 
             return builder.build()
@@ -116,10 +170,10 @@ class MosqueMonitorService : Service(), LocationListener {
                 if (nm.getNotificationChannel(CHANNEL_ID) == null) {
                     val ch = NotificationChannel(
                         CHANNEL_ID,
-                        "الوضع الصامت في المسجد",
-                        NotificationManager.IMPORTANCE_MIN
+                        "حالة حارس المسجد",
+                        NotificationManager.IMPORTANCE_LOW
                     ).apply {
-                        description = "إشعار هادئ لحارس المسجد التلقائي"
+                        description = "إشعار هادئ لحالة مراقبة المساجد في الخلفية"
                         setShowBadge(false)
                         enableVibration(false)
                         setSound(null, null)
@@ -133,6 +187,27 @@ class MosqueMonitorService : Service(), LocationListener {
     private var locationManager: LocationManager? = null
     private val fetchExecutor = Executors.newSingleThreadExecutor()
     private val isFetching = AtomicBoolean(false)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var explicitStopRequested = false
+
+    @Volatile
+    private var bestLocation: Location? = null
+    @Volatile
+    private var lastLocationTimeMs: Long = 0L
+
+    private val watchdogRunnable = object : Runnable {
+        override fun run() {
+            if (!isRunning || !MosqueSilentStore.isEnabled(this@MosqueMonitorService)) return
+            val now = System.currentTimeMillis()
+            val lastLoc = bestLocation
+            if (lastLoc == null || (now - lastLocationTimeMs) > STALE_FIX_THRESHOLD_MS) {
+                requestImmediateFix()
+            }
+            // Always re-evaluate using the best known fix so already-inside enforcement never sleeps.
+            lastLoc?.let { evaluateGeofence(it.latitude, it.longitude, safeAccuracy(it)) }
+            mainHandler.postDelayed(this, WATCHDOG_INTERVAL_MS)
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -140,10 +215,25 @@ class MosqueMonitorService : Service(), LocationListener {
         super.onCreate()
         isRunning = true
         ensureChannel(this)
+        MosqueSilentStore.ensureAlertChannels(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!hasLocationPermission()) {
+        val action = intent?.action ?: ACTION_START
+
+        if (action == ACTION_STOP_AND_RESTORE || !MosqueSilentStore.isEnabled(this)) {
+            explicitStopRequested = true
+            MosqueSilentStore.restorePreviousSoundMode(
+                context = this,
+                isManualOverride = false,
+                notify = false
+            )
+            MosqueSilentStore.clearManualOverride(this)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        if (!MosqueSilentStore.hasLocationPermission(this)) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -160,46 +250,107 @@ class MosqueMonitorService : Service(), LocationListener {
         }
 
         startLocationUpdates()
+        scheduleWatchdog()
+
+        // Immediately check freshest cached fix + request an active fresh GPS/Fused fix
+        // so entering/starting while ALREADY inside a mosque silences within seconds.
+        seedFromBestLastKnownLocation()
+        requestImmediateFix()
+
+        if (action == ACTION_CHECK_NOW) {
+            bestLocation?.let { loc ->
+                evaluateGeofence(loc.latitude, loc.longitude, safeAccuracy(loc))
+            }
+        }
+
         return START_STICKY
     }
 
-    private fun hasLocationPermission(): Boolean {
-        val fine = ContextCompat.checkSelfPermission(
-            this, Manifest.permission.ACCESS_FINE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-        val coarse = ContextCompat.checkSelfPermission(
-            this, Manifest.permission.ACCESS_COARSE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-        return fine || coarse
+    private fun scheduleWatchdog() {
+        mainHandler.removeCallbacks(watchdogRunnable)
+        mainHandler.postDelayed(watchdogRunnable, WATCHDOG_INTERVAL_MS)
     }
 
     @Suppress("MissingPermission")
     private fun startLocationUpdates() {
-        if (!hasLocationPermission()) return
+        if (!MosqueSilentStore.hasLocationPermission(this)) return
         val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         locationManager = lm
         try {
             lm.removeUpdates(this)
         } catch (_: Exception) {}
 
-        val providers = buildList {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                lm.allProviders.contains(LocationManager.FUSED_PROVIDER)
-            ) {
-                add(LocationManager.FUSED_PROVIDER)
-            }
-            if (lm.allProviders.contains(LocationManager.GPS_PROVIDER)) {
-                add(LocationManager.GPS_PROVIDER)
-            }
-            if (lm.allProviders.contains(LocationManager.NETWORK_PROVIDER)) {
-                add(LocationManager.NETWORK_PROVIDER)
+        val providers = enabledProviders(lm)
+        for (provider in providers) {
+            try {
+                // minDistance = 0f guarantees updates even if user is already standing/sitting inside the mosque.
+                lm.requestLocationUpdates(
+                    provider,
+                    LOCATION_INTERVAL_MS,
+                    0f,
+                    this,
+                    Looper.getMainLooper()
+                )
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun enabledProviders(lm: LocationManager): List<String> = buildList {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            lm.allProviders.contains(LocationManager.FUSED_PROVIDER)
+        ) {
+            add(LocationManager.FUSED_PROVIDER)
+        }
+        if (lm.allProviders.contains(LocationManager.GPS_PROVIDER)) {
+            add(LocationManager.GPS_PROVIDER)
+        }
+        if (lm.allProviders.contains(LocationManager.NETWORK_PROVIDER)) {
+            add(LocationManager.NETWORK_PROVIDER)
+        }
+    }
+
+    @Suppress("MissingPermission")
+    private fun seedFromBestLastKnownLocation() {
+        if (!MosqueSilentStore.hasLocationPermission(this)) return
+        val lm = locationManager ?: (getSystemService(Context.LOCATION_SERVICE) as LocationManager)
+        val now = System.currentTimeMillis()
+        var best: Location? = null
+        for (provider in enabledProviders(lm)) {
+            val loc = try {
+                lm.getLastKnownLocation(provider)
+            } catch (_: Exception) { null } ?: continue
+            if (!isValidCoordinate(loc)) continue
+            val age = now - loc.time
+            if (age > MAX_INITIAL_CACHE_AGE_MS && loc.time > 0L) continue
+            if (best == null || isBetterLocation(loc, best)) {
+                best = loc
             }
         }
+        if (best != null) {
+            handleLocation(best)
+        }
+    }
+
+    @Suppress("MissingPermission", "DEPRECATION")
+    private fun requestImmediateFix() {
+        if (!MosqueSilentStore.hasLocationPermission(this)) return
+        val lm = locationManager ?: (getSystemService(Context.LOCATION_SERVICE) as LocationManager)
+        val providers = enabledProviders(lm)
+        if (providers.isEmpty()) return
 
         for (provider in providers) {
             try {
-                lm.requestLocationUpdates(provider, 20_000L, 12f, this)
-                lm.getLastKnownLocation(provider)?.let { handleLocation(it) }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val cancel = CancellationSignal()
+                    lm.getCurrentLocation(provider, cancel, mainExecutor) { loc ->
+                        if (loc != null) handleLocation(loc)
+                    }
+                    mainHandler.postDelayed({
+                        try { cancel.cancel() } catch (_: Exception) {}
+                    }, 10_000L)
+                } else {
+                    lm.requestSingleUpdate(provider, this, Looper.getMainLooper())
+                }
             } catch (_: Exception) {}
         }
     }
@@ -210,15 +361,52 @@ class MosqueMonitorService : Service(), LocationListener {
 
     @Deprecated("Deprecated in Java")
     override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
-    override fun onProviderEnabled(provider: String) {}
+    override fun onProviderEnabled(provider: String) {
+        requestImmediateFix()
+    }
     override fun onProviderDisabled(provider: String) {}
 
+    private fun isValidCoordinate(loc: Location): Boolean {
+        if (loc.latitude == 0.0 && loc.longitude == 0.0) return false
+        if (loc.latitude.isNaN() || loc.longitude.isNaN()) return false
+        if (loc.hasAccuracy() && loc.accuracy > HARD_MAX_ACCURACY_M) return false
+        return true
+    }
+
+    private fun safeAccuracy(loc: Location): Float =
+        if (loc.hasAccuracy() && loc.accuracy > 0f) loc.accuracy else 25f
+
+    private fun isBetterLocation(candidate: Location, current: Location): Boolean {
+        val timeDelta = candidate.time - current.time
+        val isMuchNewer = timeDelta > 45_000L
+        val isMuchOlder = timeDelta < -45_000L
+        if (isMuchNewer) return true
+        if (isMuchOlder) return false
+
+        val accDelta = safeAccuracy(candidate) - safeAccuracy(current)
+        val isMoreAccurate = accDelta <= 0f
+        val isSlightlyLessAccurate = accDelta <= 25f
+        return isMoreAccurate || (timeDelta > 0L && isSlightlyLessAccurate)
+    }
+
     private fun handleLocation(location: Location) {
-        // Ignore very coarse fixes so passing streets don't cause false silencing.
-        if (location.hasAccuracy() && location.accuracy > 75f) return
+        if (!isValidCoordinate(location)) return
+
+        val prev = bestLocation
+        if (prev != null) {
+            val ageMs = System.currentTimeMillis() - lastLocationTimeMs
+            // Do not let a noisy indoor cell ping replace a fresh crisp GPS fix (<45s).
+            if (ageMs < 45_000L && safeAccuracy(location) > 100f && safeAccuracy(prev) <= 40f) {
+                return
+            }
+        }
+
+        bestLocation = location
+        lastLocationTimeMs = System.currentTimeMillis()
 
         val lat = location.latitude
         val lng = location.longitude
+        val acc = safeAccuracy(location)
 
         val now = System.currentTimeMillis()
         val lastMs = MosqueSilentStore.getLastFetchMs(this)
@@ -236,62 +424,132 @@ class MosqueMonitorService : Service(), LocationListener {
             refreshNearbyMosquesAsync(lat, lng)
         }
 
-        evaluateGeofence(lat, lng)
+        evaluateGeofence(lat, lng, acc)
     }
 
-    private fun evaluateGeofence(lat: Double, lng: Double) {
+    private fun evaluateGeofence(lat: Double, lng: Double, accuracyMeters: Float) {
         if (!MosqueSilentStore.isEnabled(this)) return
         val mosques = MosqueSilentStore.getMosques(this)
-        if (mosques.isEmpty()) return
+        if (mosques.isEmpty()) {
+            MosqueSilentStore.recordLocationCheck(this, lat, lng, accuracyMeters, null, null)
+            return
+        }
 
         val globalRadius = MosqueSilentStore.getRadiusMeters(this).toDouble()
         val hysteresis = MosqueSilentStore.EXIT_HYSTERESIS_METERS.toDouble()
-        val isSilenced = MosqueSilentStore.isSilencedBySakina(this)
+        val actionMode = MosqueSilentStore.getActionMode(this)
+        val isSilencedFlag = MosqueSilentStore.isSilencedBySakina(this)
+        val manualOverrideId = MosqueSilentStore.getManualOverrideMosqueId(this)
 
+        var nearestAny: NativeMosque? = null
+        var minAnyDist = Double.MAX_VALUE
         var nearestTriggered: NativeMosque? = null
         var minTriggeredDist = Double.MAX_VALUE
         var anyWithinExitZone = false
+        var farOutsideAll = true
+
+        val allowEntryBuffer = accuracyMeters <= 80f
+        val canTriggerEntry = accuracyMeters <= ENTRY_MAX_ACCURACY_M
 
         for (m in mosques) {
             val d = MosqueSilentStore.distanceToMosqueMeters(lat, lng, m)
+            if (d < minAnyDist) {
+                minAnyDist = d
+                nearestAny = m
+            }
+
             if (m.hasPolygon) {
                 val insidePoly = MosqueSilentStore.isPointInPolygon(lat, lng, m.polygon)
-                if (insidePoly || d <= MosqueSilentStore.POLYGON_EDGE_BUFFER_METERS) {
+                val edgeBuf = if (allowEntryBuffer) MosqueSilentStore.POLYGON_EDGE_BUFFER_METERS else 4.0
+                if (canTriggerEntry && (insidePoly || d <= edgeBuf)) {
                     anyWithinExitZone = true
+                    farOutsideAll = false
                     if (d < minTriggeredDist) {
                         minTriggeredDist = d
                         nearestTriggered = m
                     }
                 } else if (d <= hysteresis) {
                     anyWithinExitZone = true
+                    farOutsideAll = false
+                } else if (d <= hysteresis + 25.0) {
+                    farOutsideAll = false
                 }
             } else {
                 val eff = m.effectiveRadius(globalRadius)
-                if (d <= eff) {
+                val entryRadius = eff + if (allowEntryBuffer) MosqueSilentStore.CIRCLE_INDOOR_BUFFER_METERS else 0.0
+                if (canTriggerEntry && d <= entryRadius) {
                     anyWithinExitZone = true
+                    farOutsideAll = false
                     if (d < minTriggeredDist) {
                         minTriggeredDist = d
                         nearestTriggered = m
                     }
                 } else if (d <= eff + hysteresis) {
                     anyWithinExitZone = true
+                    farOutsideAll = false
+                } else if (d <= eff + hysteresis + 25.0) {
+                    farOutsideAll = false
                 }
             }
         }
 
-        if (!isSilenced && nearestTriggered != null) {
-            val changed = MosqueSilentStore.enterSilentMode(
-                this,
-                nearestTriggered.nameAr,
-                MosqueSilentStore.getActionMode(this)
-            )
-            if (changed) {
-                refreshNotification(this)
+        MosqueSilentStore.recordLocationCheck(
+            context = this,
+            lat = lat,
+            lng = lng,
+            accuracyMeters = accuracyMeters,
+            nearestName = nearestAny?.nameAr,
+            nearestDistMeters = if (minAnyDist.isFinite()) minAnyDist else null
+        )
+
+        if (nearestTriggered != null) {
+            MosqueSilentStore.setOutsideStreak(this, 0)
+
+            // Respect user's intentional "إعادة الصوت" tap ONLY for this mosque until they exit.
+            if (manualOverrideId != null && manualOverrideId == nearestTriggered.id) {
+                return
             }
-        } else if (isSilenced && !anyWithinExitZone) {
-            val restored = MosqueSilentStore.restorePreviousSoundMode(this)
-            if (restored) {
-                refreshNotification(this)
+
+            val actuallySilenced = MosqueSilentStore.isEffectivelySilenced(this, actionMode)
+            val alreadyTrackedByUs = isSilencedFlag &&
+                MosqueSilentStore.getActiveMosqueId(this) == nearestTriggered.id
+
+            if (!isSilencedFlag || !actuallySilenced) {
+                // Only send popup alert on fresh entry (or when previously not tracked for this mosque),
+                // while silently re-enforcing mute if Android/user flipped ringer back mid-prayer.
+                val shouldNotify = !alreadyTrackedByUs
+                val changed = MosqueSilentStore.enterSilentMode(
+                    context = this,
+                    mosqueName = nearestTriggered.nameAr,
+                    mode = actionMode,
+                    mosqueId = nearestTriggered.id,
+                    notify = shouldNotify
+                )
+                if (changed) {
+                    refreshNotification(this)
+                }
+            }
+            return
+        }
+
+        // Outside all entry zones
+        if (!anyWithinExitZone && accuracyMeters <= EXIT_MAX_ACCURACY_M) {
+            val nextStreak = MosqueSilentStore.getOutsideStreak(this) + 1
+            MosqueSilentStore.setOutsideStreak(this, nextStreak)
+
+            val confirmedExit = nextStreak >= 2 || (farOutsideAll && accuracyMeters <= 25f)
+            if (confirmedExit) {
+                MosqueSilentStore.clearManualOverride(this)
+                if (isSilencedFlag) {
+                    val restored = MosqueSilentStore.restorePreviousSoundMode(
+                        context = this,
+                        isManualOverride = false,
+                        notify = true
+                    )
+                    if (restored) {
+                        refreshNotification(this)
+                    }
+                }
             }
         }
     }
@@ -304,10 +562,23 @@ class MosqueMonitorService : Service(), LocationListener {
                 val osmList = fetchOverpass(lat, lng)
                 val merged = mergeMosques(esriList, osmList)
                 if (merged.isNotEmpty()) {
-                    val customs = MosqueSilentStore.getMosques(this).filter { it.isCustom }
-                    MosqueSilentStore.saveMosques(this, customs + merged)
+                    val existing = MosqueSilentStore.getMosques(this)
+                    val customs = existing.filter { it.isCustom }
+                    val activeId = MosqueSilentStore.getActiveMosqueId(this)
+                    val activeFallback = if (activeId != null &&
+                        MosqueSilentStore.isSilencedBySakina(this) &&
+                        customs.none { it.id == activeId } &&
+                        merged.none { it.id == activeId }
+                    ) {
+                        existing.filter { it.id == activeId }
+                    } else {
+                        emptyList()
+                    }
+                    MosqueSilentStore.saveMosques(this, customs + activeFallback + merged)
                     MosqueSilentStore.markFetched(this, lat, lng)
-                    evaluateGeofence(lat, lng)
+                    bestLocation?.let { loc ->
+                        evaluateGeofence(loc.latitude, loc.longitude, safeAccuracy(loc))
+                    } ?: evaluateGeofence(lat, lng, 35f)
                 }
             } finally {
                 isFetching.set(false)
@@ -325,7 +596,7 @@ class MosqueMonitorService : Service(), LocationListener {
                 requestMethod = "GET"
                 connectTimeout = 8_000
                 readTimeout = 10_000
-                setRequestProperty("User-Agent", "SakinaIslamicApp/2.1")
+                setRequestProperty("User-Agent", "SakinaIslamicApp/2.5")
             }
             if (conn.responseCode in 200..299) {
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
@@ -395,7 +666,7 @@ class MosqueMonitorService : Service(), LocationListener {
                     doOutput = true
                     connectTimeout = 8_000
                     readTimeout = 12_000
-                    setRequestProperty("User-Agent", "SakinaIslamicApp/2.1")
+                    setRequestProperty("User-Agent", "SakinaIslamicApp/2.5")
                     setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
                 }
                 conn.outputStream.use { it.write(encoded.toByteArray(Charsets.UTF_8)) }
@@ -470,12 +741,21 @@ class MosqueMonitorService : Service(), LocationListener {
 
     override fun onDestroy() {
         isRunning = false
+        mainHandler.removeCallbacksAndMessages(null)
         try {
             locationManager?.removeUpdates(this)
         } catch (_: Exception) {}
         fetchExecutor.shutdownNow()
-        if (MosqueSilentStore.isSilencedBySakina(this)) {
-            MosqueSilentStore.restorePreviousSoundMode(this)
+        // CRITICAL: Never restore sound if Android killed/restarted the service mid-prayer!
+        // Only restore when explicitly stopped or disabled by the user.
+        if ((explicitStopRequested || !MosqueSilentStore.isEnabled(this)) &&
+            MosqueSilentStore.isSilencedBySakina(this)
+        ) {
+            MosqueSilentStore.restorePreviousSoundMode(
+                context = this,
+                isManualOverride = false,
+                notify = false
+            )
         }
         super.onDestroy()
     }

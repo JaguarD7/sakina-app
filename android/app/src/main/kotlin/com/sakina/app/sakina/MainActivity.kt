@@ -3,7 +3,9 @@ package com.sakina.app.sakina
 import android.os.Bundle
 import com.sakina.app.sakina.compass.CompassSensorHandler
 import com.sakina.app.sakina.media.QuranMediaHandler
+import com.sakina.app.sakina.mosque.MosqueMonitorService
 import com.sakina.app.sakina.mosque.MosqueSilentHandler
+import com.sakina.app.sakina.mosque.MosqueSilentStore
 import com.sakina.app.sakina.updater.AppUpdaterHandler
 import com.sakina.app.sakina.widgets.LockScreenPrayerHelper
 import com.sakina.app.sakina.widgets.WidgetRefreshWorker
@@ -16,6 +18,17 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WidgetRefreshWorker.schedule(applicationContext)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (MosqueSilentStore.isEnabled(applicationContext) &&
+            MosqueSilentStore.hasLocationPermission(applicationContext)
+        ) {
+            try {
+                MosqueMonitorService.checkNow(applicationContext)
+            } catch (_: Exception) {}
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

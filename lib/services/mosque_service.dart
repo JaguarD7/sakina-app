@@ -8,17 +8,29 @@ import '../data/models/mosque_models.dart';
 
 class NativeMosqueStatus {
   final bool hasDndPermission;
+  final bool hasNotificationPermission;
+  final bool isIgnoringBatteryOptimizations;
   final bool isServiceRunning;
   final bool isSilencedBySakina;
   final String? activeMosqueName;
   final int ringerMode;
+  final double? lastCheckAccuracy;
+  final int lastCheckMs;
+  final String? nearestMosqueName;
+  final double? nearestDistanceMeters;
 
   const NativeMosqueStatus({
     this.hasDndPermission = false,
+    this.hasNotificationPermission = true,
+    this.isIgnoringBatteryOptimizations = true,
     this.isServiceRunning = false,
     this.isSilencedBySakina = false,
     this.activeMosqueName,
     this.ringerMode = 2,
+    this.lastCheckAccuracy,
+    this.lastCheckMs = 0,
+    this.nearestMosqueName,
+    this.nearestDistanceMeters,
   });
 }
 
@@ -419,10 +431,19 @@ class MosqueService {
       if (map == null) return const NativeMosqueStatus();
       return NativeMosqueStatus(
         hasDndPermission: (map['hasDndPermission'] as bool?) ?? false,
+        hasNotificationPermission:
+            (map['hasNotificationPermission'] as bool?) ?? true,
+        isIgnoringBatteryOptimizations:
+            (map['isIgnoringBatteryOptimizations'] as bool?) ?? true,
         isServiceRunning: (map['isServiceRunning'] as bool?) ?? false,
         isSilencedBySakina: (map['isSilencedBySakina'] as bool?) ?? false,
         activeMosqueName: map['activeMosqueName'] as String?,
         ringerMode: (map['ringerMode'] as num?)?.toInt() ?? 2,
+        lastCheckAccuracy: (map['lastCheckAccuracy'] as num?)?.toDouble(),
+        lastCheckMs: (map['lastCheckMs'] as num?)?.toInt() ?? 0,
+        nearestMosqueName: map['nearestMosqueName'] as String?,
+        nearestDistanceMeters:
+            (map['nearestDistanceMeters'] as num?)?.toDouble(),
       );
     } catch (_) {
       return const NativeMosqueStatus();
@@ -433,6 +454,36 @@ class MosqueService {
     if (!isSupportedPlatform) return false;
     try {
       return (await _channel.invokeMethod<bool>('openDndSettings')) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> openNotificationSettings() async {
+    if (!isSupportedPlatform) return false;
+    try {
+      return (await _channel.invokeMethod<bool>('openNotificationSettings')) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> requestIgnoreBatteryOptimizations() async {
+    if (!isAndroidSupported) return false;
+    try {
+      return (await _channel
+              .invokeMethod<bool>('requestIgnoreBatteryOptimizations')) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> checkNow() async {
+    if (!isAndroidSupported) return false;
+    try {
+      return (await _channel.invokeMethod<bool>('checkNow')) ?? false;
     } catch (_) {
       return false;
     }
