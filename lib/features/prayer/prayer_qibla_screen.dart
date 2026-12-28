@@ -16,7 +16,6 @@ import '../../providers/settings_provider.dart';
 import '../mosque/mosque_silent_screen.dart';
 import '../spiritual/occasions_nafilah_screen.dart';
 import 'muezzin_picker_screen.dart';
-import 'qibla_compass_widget.dart';
 
 class PrayerQiblaScreen extends StatefulWidget {
   const PrayerQiblaScreen({super.key});
@@ -207,7 +206,7 @@ class _PrayerQiblaScreenState extends State<PrayerQiblaScreen> {
             children: [
               Expanded(
                 child: Text(
-                  isAr ? 'المواقيت والقبلة' : 'Prayer Times & Qibla',
+                  isAr ? 'مواقيت الصلاة' : 'Prayer Times',
                   style: TextStyle(
                     fontFamily: 'Amiri',
                     fontSize: 28,
@@ -368,20 +367,6 @@ class _PrayerQiblaScreenState extends State<PrayerQiblaScreen> {
           ),
 
           const SizedBox(height: 16),
-
-          // Interactive Animated Qibla Compass + Satellite Qibla Line
-          QiblaCompassWidget(
-            qiblaBearingDeg: prayer.qiblaBearing,
-            distanceKm: prayer.distanceToKaabaKm,
-            latitude: prayer.latitude,
-            longitude: prayer.longitude,
-            altitude: prayer.altitude,
-            gpsAccuracyMeters: prayer.gpsAccuracyMeters,
-            isAutoLocation: prayer.autoLocation,
-            isArabic: isAr,
-          ),
-
-          const SizedBox(height: 18),
 
           // Active Muezzin Banner Card
           Consumer<AdhanAudioProvider>(

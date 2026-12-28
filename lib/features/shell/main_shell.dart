@@ -17,11 +17,14 @@ import '../../services/home_widget_bridge.dart';
 import '../athkar/athkar_screen.dart';
 import '../home/home_screen.dart';
 import '../prayer/prayer_qibla_screen.dart';
+import '../prayer/qibla_screen.dart';
 import '../quran/quran_screen.dart';
 import '../quran/surah_reader_screen.dart';
 import '../settings/settings_screen.dart';
+import '../spiritual/hadith_screen.dart';
 
-/// Persistent 5-tab navigation shell with widget deep-link routing & lifecycle sync.
+/// Persistent 6-tab navigation shell with dedicated Prayer Times & Qibla tabs,
+/// widget deep-link routing, and lifecycle GPS sync.
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
 
@@ -72,13 +75,24 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     if (uri.scheme != 'sakina') return;
     switch (uri.host) {
       case 'prayers':
-        setState(() => _selectedIndex = 3);
+        _switchTab(3);
+        break;
+      case 'qibla':
+        _switchTab(4);
         break;
       case 'athkar':
-        setState(() => _selectedIndex = 2);
+        _switchTab(2);
+        break;
+      case 'hadith':
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const HadithScreen()),
+          );
+        });
         break;
       case 'ayah':
-        setState(() => _selectedIndex = 1);
+        _switchTab(1);
         final s = int.tryParse(uri.queryParameters['surah'] ?? '');
         final a = int.tryParse(uri.queryParameters['ayah'] ?? '');
         if (s != null) {
@@ -105,7 +119,18 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   void _switchTab(int index) {
     if (index == _selectedIndex) return;
     HapticFeedback.selectionClick();
+    final prayer = context.read<PrayerProvider>();
+    final entersGeoTab = index == 3 || index == 4;
+    final leavesGeoTab = (_selectedIndex == 3 || _selectedIndex == 4) && !entersGeoTab;
+
     setState(() => _selectedIndex = index);
+
+    if (entersGeoTab && prayer.autoLocation) {
+      unawaited(prayer.autoRefreshLocationIfNeeded(requestPermission: true));
+      prayer.startLiveQiblaLocationTracking();
+    } else if (leavesGeoTab) {
+      prayer.stopLiveQiblaLocationTracking();
+    }
   }
 
   @override
@@ -126,6 +151,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       const QuranScreen(),
       const AthkarScreen(),
       const PrayerQiblaScreen(),
+      const QiblaScreen(),
       const SettingsScreen(),
     ];
 
@@ -146,9 +172,14 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         label: isAr ? 'الأذكار' : 'Athkar',
       ),
       _NavItem(
-        icon: Icons.mosque_outlined,
-        activeIcon: Icons.mosque_rounded,
+        icon: Icons.schedule_rounded,
+        activeIcon: Icons.watch_later_rounded,
         label: isAr ? 'المواقيت' : 'Prayer',
+      ),
+      _NavItem(
+        icon: Icons.explore_outlined,
+        activeIcon: Icons.explore_rounded,
+        label: isAr ? 'القبلة' : 'Qibla',
       ),
       _NavItem(
         icon: Icons.more_horiz_rounded,
@@ -305,7 +336,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         child: SafeArea(
           top: false,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: List.generate(navItems.length, (i) {
@@ -318,17 +349,17 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 220),
                       curve: Curves.easeOutCubic,
-                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      padding: const EdgeInsets.symmetric(vertical: 5),
                       decoration: BoxDecoration(
                         color: active ? activePill : Colors.transparent,
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(12),
                       ),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
                             active ? item.activeIcon : item.icon,
-                            size: 22,
+                            size: 20,
                             color: active ? activeFg : inactiveFg,
                           ),
                           const SizedBox(height: 2),
@@ -337,7 +368,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 10.5,
+                              fontSize: 9.5,
                               fontWeight:
                                   active ? FontWeight.w800 : FontWeight.w500,
                               color: active ? activeFg : inactiveFg,

@@ -20,6 +20,9 @@ class SettingsProvider extends ChangeNotifier {
   bool _tasbihHapticsEnabled = true;
   bool _hourlyAthkarEnabled = true;
   int _athkarIntervalHours = 1;
+  bool _hourlyHadithEnabled = true;
+  int _hadithIntervalHours = 1;
+  bool _lockScreenPrayerWidgetEnabled = true;
   bool _fridayKahfReminder = true;
   bool _nightlyMulkReminder = false;
   bool _lastThirdReminder = false;
@@ -62,7 +65,12 @@ class SettingsProvider extends ChangeNotifier {
     _tasbihHapticsEnabled = box.get('tasbihHapticsEnabled', defaultValue: true) as bool;
     _hourlyAthkarEnabled = box.get('hourlyAthkarEnabled', defaultValue: true) as bool;
     _athkarIntervalHours =
-        (box.get('athkarIntervalHours', defaultValue: 1) as int).clamp(1, 3);
+        (box.get('athkarIntervalHours', defaultValue: 1) as int).clamp(1, 4);
+    _hourlyHadithEnabled = box.get('hourlyHadithEnabled', defaultValue: true) as bool;
+    _hadithIntervalHours =
+        (box.get('hadithIntervalHours', defaultValue: 1) as int).clamp(1, 4);
+    _lockScreenPrayerWidgetEnabled =
+        box.get('lockScreenPrayerWidgetEnabled', defaultValue: true) as bool;
     _fridayKahfReminder =
         box.get('fridayKahfReminder', defaultValue: true) as bool;
     _nightlyMulkReminder =
@@ -97,6 +105,9 @@ class SettingsProvider extends ChangeNotifier {
   bool get tasbihHapticsEnabled => _tasbihHapticsEnabled;
   bool get hourlyAthkarEnabled => _hourlyAthkarEnabled;
   int get athkarIntervalHours => _athkarIntervalHours;
+  bool get hourlyHadithEnabled => _hourlyHadithEnabled;
+  int get hadithIntervalHours => _hadithIntervalHours;
+  bool get lockScreenPrayerWidgetEnabled => _lockScreenPrayerWidgetEnabled;
   bool get fridayKahfReminder => _fridayKahfReminder;
   bool get nightlyMulkReminder => _nightlyMulkReminder;
   bool get lastThirdReminder => _lastThirdReminder;
@@ -203,9 +214,28 @@ class SettingsProvider extends ChangeNotifier {
   }
 
   Future<void> setAthkarIntervalHours(int hours) async {
-    final clamped = hours.clamp(1, 3);
+    final clamped = hours.clamp(1, 4);
     _athkarIntervalHours = clamped;
     await _storage.settingsBox.put('athkarIntervalHours', clamped);
+    notifyListeners();
+  }
+
+  Future<void> setHourlyHadithEnabled(bool enabled) async {
+    _hourlyHadithEnabled = enabled;
+    await _storage.settingsBox.put('hourlyHadithEnabled', enabled);
+    notifyListeners();
+  }
+
+  Future<void> setHadithIntervalHours(int hours) async {
+    final clamped = hours.clamp(1, 4);
+    _hadithIntervalHours = clamped;
+    await _storage.settingsBox.put('hadithIntervalHours', clamped);
+    notifyListeners();
+  }
+
+  Future<void> setLockScreenPrayerWidgetEnabled(bool enabled) async {
+    _lockScreenPrayerWidgetEnabled = enabled;
+    await _storage.settingsBox.put('lockScreenPrayerWidgetEnabled', enabled);
     notifyListeners();
   }
 

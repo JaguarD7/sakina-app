@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sakina/data/models/prayer_models.dart';
 import 'package:sakina/data/models/spiritual_models.dart';
+import 'package:sakina/data/repositories/hadith_repository.dart';
 import 'package:sakina/data/repositories/names_of_allah_repository.dart';
 import 'package:sakina/data/repositories/ruqyah_repository.dart';
 
@@ -156,6 +157,36 @@ void main() {
       expect(plan.pagesPerPrayer, 5);
       expect(plan.remainingPages, 604);
       expect(plan.isCompleted, isFalse);
+    });
+  });
+
+  group('HadithRepository', () {
+    test('contains 24 unique authenticated bilingual Hadiths', () {
+      expect(HadithRepository.all.length, 24);
+      final ids = <String>{};
+      for (final h in HadithRepository.all) {
+        expect(ids.add(h.id), isTrue, reason: 'Duplicate id: ${h.id}');
+        expect(h.arabicText.trim(), isNotEmpty);
+        expect(h.englishText.trim(), isNotEmpty);
+        expect(h.narratorAr.trim(), isNotEmpty);
+        expect(h.narratorEn.trim(), isNotEmpty);
+        expect(h.sourceAr.trim(), isNotEmpty);
+        expect(h.sourceEn.trim(), isNotEmpty);
+        expect(h.benefitAr.trim(), isNotEmpty);
+        expect(h.benefitEn.trim(), isNotEmpty);
+      }
+    });
+
+    test('dailyHadith and diacritic-insensitive search work accurately', () {
+      final daily = HadithRepository.dailyHadith(DateTime(2026, 12, 28));
+      expect(daily.id, isNotEmpty);
+
+      final hits = HadithRepository.search('النيات');
+      expect(hits, isNotEmpty);
+      expect(hits.first.id, 'h01');
+
+      final dhikrHits = HadithRepository.byCategory(HadithCategory.dhikr);
+      expect(dhikrHits, isNotEmpty);
     });
   });
 }

@@ -100,6 +100,45 @@
                 android:resource="@xml/athkar_progress_widget_info" />
         </receiver>
 
+        <!-- Widget 4: Compact Live Prayer Countdown (3x1, Home & Lock Screen) -->
+        <receiver
+            android:name=".widgets.CompactPrayerCountdownWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_compact_prayer_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/compact_prayer_widget_info" />
+        </receiver>
+
+        <!-- Widget 5: All 5 Daily Prayer Times (4x2, Home & Lock Screen) -->
+        <receiver
+            android:name=".widgets.AllPrayersScheduleWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_all_prayers_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/all_prayers_widget_info" />
+        </receiver>
+
+        <!-- Widget 6: Daily Prophetic Hadith (4x2, Home & Lock Screen) -->
+        <receiver
+            android:name=".widgets.DailyHadithWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_daily_hadith_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/daily_hadith_widget_info" />
+        </receiver>
+
         <!-- Boot receiver to re-schedule periodic widget refresh worker -->
         <receiver
             android:name=".widgets.WidgetBootReceiver"

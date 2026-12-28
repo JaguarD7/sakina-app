@@ -7,4 +7,10 @@
     <string name="widget_daily_ayah_desc">Verified Quranic verse of the day with one-tap reading</string>
     <string name="widget_athkar_title">Sakina — Athkar &amp; Tasbih</string>
     <string name="widget_athkar_desc">Daily Athkar progress and quick-tap Tasbih counter</string>
+    <string name="widget_compact_prayer_title">Sakina — Live Countdown</string>
+    <string name="widget_compact_prayer_desc">Compact Home &amp; Lock-Screen pill showing next prayer with live ticking countdown</string>
+    <string name="widget_all_prayers_title">Sakina — All Prayer Times</string>
+    <string name="widget_all_prayers_desc">Full 5 daily prayer schedule with live countdown and active highlight</string>
+    <string name="widget_daily_hadith_title">Sakina — Daily Hadith</string>
+    <string name="widget_daily_hadith_desc">Verified Prophetic Hadith of the day with authentic source</string>
 </resources>

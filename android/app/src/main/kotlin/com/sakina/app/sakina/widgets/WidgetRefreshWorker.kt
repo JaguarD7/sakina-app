@@ -20,15 +20,24 @@ class WidgetRefreshWorker(
     override fun doWork(): Result {
         val ctx = applicationContext
         val manager = AppWidgetManager.getInstance(ctx)
-        val component = ComponentName(ctx, NextPrayerWidgetProvider::class.java)
-        val ids = manager.getAppWidgetIds(component)
-        if (ids.isNotEmpty()) {
-            val intent = Intent(ctx, NextPrayerWidgetProvider::class.java).apply {
-                action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+        val providers = arrayOf(
+            NextPrayerWidgetProvider::class.java,
+            CompactPrayerCountdownWidgetProvider::class.java,
+            AllPrayersScheduleWidgetProvider::class.java,
+            DailyHadithWidgetProvider::class.java
+        )
+        for (cls in providers) {
+            val component = ComponentName(ctx, cls)
+            val ids = manager.getAppWidgetIds(component)
+            if (ids.isNotEmpty()) {
+                val intent = Intent(ctx, cls).apply {
+                    action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+                }
+                ctx.sendBroadcast(intent)
             }
-            ctx.sendBroadcast(intent)
         }
+        LockScreenPrayerHelper.refresh(ctx)
         return Result.success()
     }
 
@@ -55,6 +64,7 @@ class WidgetBootReceiver : BroadcastReceiver() {
             intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
         ) {
             WidgetRefreshWorker.schedule(context)
+            LockScreenPrayerHelper.refresh(context)
         }
     }
 }

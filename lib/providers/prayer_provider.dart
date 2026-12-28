@@ -7,6 +7,7 @@ import 'package:geolocator/geolocator.dart';
 import '../core/utils/arabic_utils.dart';
 import '../data/models/mosque_models.dart';
 import '../data/models/prayer_models.dart';
+import '../data/repositories/hadith_repository.dart';
 import '../services/hijri_service.dart';
 import '../services/location_service.dart';
 import '../services/notification_service.dart';
@@ -450,13 +451,28 @@ class PrayerProvider extends ChangeNotifier {
 
   Future<void> syncWidgetNow() async {
     _lastSyncedMinute = _now.minute;
-    await _widgetSyncService.syncNextPrayer(
-      schedule: _schedule,
-      hijriDate: hijriDateFormatted(isArabic: _settings.isArabic),
-      gregorianDate: gregorianDateFormatted(isArabic: _settings.isArabic),
-      cityName: cityName(isArabic: _settings.isArabic),
-      isArabic: _settings.isArabic,
-    );
+    await Future.wait([
+      _widgetSyncService.syncNextPrayer(
+        schedule: _schedule,
+        hijriDate: hijriDateFormatted(isArabic: _settings.isArabic),
+        gregorianDate: gregorianDateFormatted(isArabic: _settings.isArabic),
+        cityName: cityName(isArabic: _settings.isArabic),
+        isArabic: _settings.isArabic,
+        lockScreenWidgetEnabled: _settings.lockScreenPrayerWidgetEnabled,
+      ),
+      _widgetSyncService.syncDailyHadith(
+        HadithRepository.dailyHadith(_now),
+        isArabic: _settings.isArabic,
+      ),
+    ]);
+  }
+
+  Future<void> setLockScreenPrayerWidget(bool enabled) async {
+    await _settings.setLockScreenPrayerWidgetEnabled(enabled);
+    await _widgetSyncService.setLockScreenPrayerWidget(enabled);
+    if (enabled) {
+      await syncWidgetNow();
+    }
   }
 
   @override

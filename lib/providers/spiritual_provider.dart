@@ -6,11 +6,12 @@ import '../data/models/spiritual_models.dart';
 import '../services/storage_service.dart';
 
 /// Persists Khatmah progress, private daily worship logs, Ruqyah counts,
-/// and optional Ramadan preview mode locally on-device via Hive.
+/// favorite Hadiths, and optional Ramadan preview mode locally on-device via Hive.
 class SpiritualProvider extends ChangeNotifier {
   static const String _keyKhatmah = 'spiritual_khatmah_plan_v1';
   static const String _keyWorshipLogs = 'spiritual_worship_logs_v1';
   static const String _keyRuqyahCounts = 'spiritual_ruqyah_counts_v1';
+  static const String _keyFavHadiths = 'spiritual_fav_hadiths_v1';
   static const String _keyRamadanPreview = 'spiritual_ramadan_preview_v1';
 
   final StorageService _storage;
@@ -18,6 +19,7 @@ class SpiritualProvider extends ChangeNotifier {
   KhatmahPlan _khatmahPlan = KhatmahPlan(startDate: DateTime.now());
   final Map<String, DailyWorshipLog> _logs = {};
   final Map<String, int> _ruqyahCounts = {};
+  final Set<String> _favoriteHadithIds = {};
   String _ruqyahDateKey = '';
   bool _ramadanPreviewEnabled = false;
 
@@ -30,6 +32,9 @@ class SpiritualProvider extends ChangeNotifier {
 
   KhatmahPlan get khatmahPlan => _khatmahPlan;
   bool get ramadanPreviewEnabled => _ramadanPreviewEnabled;
+  Set<String> get favoriteHadithIds => Set.unmodifiable(_favoriteHadithIds);
+
+  bool isHadithFavorite(String id) => _favoriteHadithIds.contains(id);
 
   DailyWorshipLog logForDate(DateTime date) {
     final key = dateKeyFor(date);
@@ -97,6 +102,16 @@ class SpiritualProvider extends ChangeNotifier {
       } catch (_) {}
     }
 
+    final rawFavs = box.get(_keyFavHadiths) as String?;
+    if (rawFavs != null && rawFavs.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawFavs);
+        if (decoded is List) {
+          _favoriteHadithIds.addAll(decoded.whereType<String>());
+        }
+      } catch (_) {}
+    }
+
     _ramadanPreviewEnabled =
         (box.get(_keyRamadanPreview) as bool?) ?? false;
   }
@@ -124,6 +139,21 @@ class SpiritualProvider extends ChangeNotifier {
       _keyRuqyahCounts,
       jsonEncode({'date': _ruqyahDateKey, 'counts': _ruqyahCounts}),
     );
+  }
+
+  Future<void> _saveFavoriteHadiths() async {
+    await _storage.settingsBox.put(
+      _keyFavHadiths,
+      jsonEncode(_favoriteHadithIds.toList()),
+    );
+  }
+
+  Future<void> toggleHadithFavorite(String id) async {
+    if (!_favoriteHadithIds.remove(id)) {
+      _favoriteHadithIds.add(id);
+    }
+    await _saveFavoriteHadiths();
+    notifyListeners();
   }
 
   Future<void> startNewKhatmah({

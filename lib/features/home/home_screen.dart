@@ -12,6 +12,7 @@ import '../../data/models/prayer_models.dart';
 import '../../data/models/quran_models.dart';
 import '../../data/models/spiritual_models.dart';
 import '../../data/repositories/athkar_repository.dart';
+import '../../data/repositories/hadith_repository.dart';
 import '../../providers/athkar_provider.dart';
 import '../../providers/prayer_provider.dart';
 import '../../providers/quran_provider.dart';
@@ -21,6 +22,7 @@ import '../../providers/update_provider.dart';
 import '../athkar/athkar_category_screen.dart';
 import '../athkar/tasbih_screen.dart';
 import '../quran/surah_reader_screen.dart';
+import '../spiritual/hadith_screen.dart';
 import '../spiritual/khatmah_screen.dart';
 import '../spiritual/names_of_allah_screen.dart';
 import '../spiritual/occasions_nafilah_screen.dart';
@@ -301,6 +303,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final titleColor = isDark ? AppColors.goldLight : AppColors.deepForestOlive;
     final tools = <({IconData icon, String label, Widget screen})>[
       (
+        icon: Icons.format_quote_rounded,
+        label: isAr ? 'الأحاديث النبوية' : 'Hadiths',
+        screen: const HadithScreen(),
+      ),
+      (
         icon: Icons.bookmark_added_outlined,
         label: isAr ? 'الختمة' : 'Khatmah',
         screen: const KhatmahScreen(),
@@ -491,13 +498,33 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       ),
       _VisualJourneyCard(
         imagePath: 'assets/images/hero_haram_dawn.jpg',
-        title: isAr ? 'المواقيت والقبلة' : 'Prayer & Qibla',
+        title: isAr ? 'حديث اليوم' : 'Hadith of the Day',
+        subtitle: HadithRepository.dailyHadith(prayer.now).titleAr,
+        badge: isAr ? 'صحيح وموثّق' : 'Authentic',
+        icon: Icons.format_quote_rounded,
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const HadithScreen()),
+        ),
+      ),
+      _VisualJourneyCard(
+        imagePath: 'assets/images/hero_haram_dawn.jpg',
+        title: isAr ? 'مواقيت الصلاة' : 'Prayer Times',
         subtitle: isAr
             ? 'القادمة: ${next.name.label(isArabic: true)} • ${ArabicUtils.formatTime(next.time, isArabic: true)}'
             : 'Next: ${next.name.label(isArabic: false)} • ${ArabicUtils.formatTime(next.time, isArabic: false)}',
         badge: isAr ? 'تقويم أم القرى' : 'Umm Al-Qura',
-        icon: Icons.mosque_rounded,
+        icon: Icons.schedule_rounded,
         onTap: () => widget.onNavigateTab(3),
+      ),
+      _VisualJourneyCard(
+        imagePath: 'assets/images/card_morning_athkar.jpg',
+        title: isAr ? 'اتجاه القبلة' : 'Qibla',
+        subtitle: isAr
+            ? 'دقة WGS-84 • ${ArabicUtils.formatDigits(prayer.qiblaBearing.toStringAsFixed(1), arabic: true)}°'
+            : 'WGS-84 • ${prayer.qiblaBearing.toStringAsFixed(1)}°',
+        badge: isAr ? 'تحديد تلقائي' : 'Auto GPS',
+        icon: Icons.explore_rounded,
+        onTap: () => widget.onNavigateTab(4),
       ),
     ];
 
@@ -656,10 +683,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     bool isAr,
     bool isDark,
   ) {
-    final remText = isAr
-        ? 'باقي ${ArabicUtils.formatRemainingDuration(remaining, isArabic: true)} • ${ArabicUtils.formatTime(next.time, isArabic: true)}'
-        : 'In ${ArabicUtils.formatRemainingDuration(remaining, isArabic: false)} • ${ArabicUtils.formatTime(next.time, isArabic: false)}';
-
     return Container(
       width: double.infinity,
       decoration: const BoxDecoration(
@@ -922,14 +945,17 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                           height: 1.15,
                                         ),
                                       ),
-                                      const SizedBox(height: 4),
+                                      const SizedBox(height: 3),
                                       Text(
-                                        remText,
+                                        ArabicUtils.formatTime(
+                                          next.time,
+                                          isArabic: isAr,
+                                        ),
                                         style: TextStyle(
                                           fontSize: 13.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: AppColors.warmOffWhite
-                                              .withValues(alpha: 0.92),
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.goldLight
+                                              .withValues(alpha: 0.95),
                                         ),
                                       ),
                                     ],
@@ -944,8 +970,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                     return Transform.scale(
                                       scale: scale,
                                       child: SizedBox(
-                                        width: 66,
-                                        height: 66,
+                                        width: 62,
+                                        height: 62,
                                         child: CustomPaint(
                                           painter: _CircularProgressPainter(
                                             progress: progress,
@@ -957,7 +983,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                           child: Center(
                                             child: Icon(
                                               _prayerIcon(next.name),
-                                              size: 24,
+                                              size: 22,
                                               color: AppColors.goldLight,
                                             ),
                                           ),
@@ -968,7 +994,102 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 14),
+                            const SizedBox(height: 12),
+                            // Live Hours : Minutes : Seconds countdown
+                            Builder(
+                              builder: (context) {
+                                final totalSec = remaining.inSeconds.clamp(0, 86400 * 2);
+                                final hh = (totalSec ~/ 3600).toString().padLeft(2, '0');
+                                final mm = ((totalSec % 3600) ~/ 60).toString().padLeft(2, '0');
+                                final ss = (totalSec % 60).toString().padLeft(2, '0');
+                                Widget box(String val, String label) {
+                                  return Expanded(
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 8,
+                                        horizontal: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Colors.black.withValues(alpha: 0.24),
+                                        borderRadius: BorderRadius.circular(14),
+                                        border: Border.all(
+                                          color: AppColors.goldLight
+                                              .withValues(alpha: 0.35),
+                                        ),
+                                      ),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            ArabicUtils.formatDigits(
+                                              val,
+                                              arabic: isAr,
+                                            ),
+                                            style: const TextStyle(
+                                              fontSize: 22,
+                                              fontWeight: FontWeight.w800,
+                                              color: AppColors.goldLight,
+                                              height: 1.05,
+                                              fontFeatures: [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            label,
+                                            style: TextStyle(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w700,
+                                              color: AppColors.warmOffWhite
+                                                  .withValues(alpha: 0.78),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                }
+
+                                return Directionality(
+                                  textDirection: TextDirection.ltr,
+                                  child: Row(
+                                    children: [
+                                      box(hh, isAr ? 'ساعة' : 'HRS'),
+                                      const Padding(
+                                        padding: EdgeInsets.symmetric(
+                                          horizontal: 5,
+                                        ),
+                                        child: Text(
+                                          ':',
+                                          style: TextStyle(
+                                            color: AppColors.goldLight,
+                                            fontSize: 20,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                      box(mm, isAr ? 'دقيقة' : 'MIN'),
+                                      const Padding(
+                                        padding: EdgeInsets.symmetric(
+                                          horizontal: 5,
+                                        ),
+                                        child: Text(
+                                          ':',
+                                          style: TextStyle(
+                                            color: AppColors.goldLight,
+                                            fontSize: 20,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                      box(ss, isAr ? 'ثانية' : 'SEC'),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                            const SizedBox(height: 12),
                             _GoldKnobProgressBar(progress: progress),
                           ],
                         ),

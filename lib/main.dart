@@ -73,6 +73,13 @@ class SakinaApp extends StatelessWidget {
                 isArabic: settings.isArabic,
               ),
             );
+            unawaited(
+              notificationService.scheduleHourlyHadiths(
+                enabled: settings.hourlyHadithEnabled,
+                intervalHours: settings.hadithIntervalHours,
+                isArabic: settings.isArabic,
+              ),
+            );
             return settings;
           },
         ),

@@ -1,18 +1,30 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import '../core/utils/arabic_utils.dart';
 import '../data/models/prayer_models.dart';
 import '../data/models/quran_models.dart';
+import '../data/repositories/hadith_repository.dart';
 import 'home_widget_bridge.dart';
 
-/// Synchronizes Flutter app state with the 3 native Android Home Screen Widgets:
+/// Synchronizes Flutter app state with all 6 native Android Home & Lock-Screen Widgets
+/// plus the persistent live-countdown Lock-Screen Prayer Bar:
 /// 1. `NextPrayerWidgetProvider` (4x2)
 /// 2. `DailyAyahWidgetProvider` (4x1)
 /// 3. `AthkarProgressWidgetProvider` (2x2)
+/// 4. `CompactPrayerCountdownWidgetProvider` (3x1, live Chronometer)
+/// 5. `AllPrayersScheduleWidgetProvider` (4x2, all 5 prayers + live Chronometer)
+/// 6. `DailyHadithWidgetProvider` (4x2, verified Prophetic Hadith)
 class WidgetSyncService {
   static const String nextPrayerProvider = 'NextPrayerWidgetProvider';
   static const String dailyAyahProvider = 'DailyAyahWidgetProvider';
   static const String athkarProvider = 'AthkarProgressWidgetProvider';
+  static const String compactPrayerProvider = 'CompactPrayerCountdownWidgetProvider';
+  static const String allPrayersProvider = 'AllPrayersScheduleWidgetProvider';
+  static const String dailyHadithProvider = 'DailyHadithWidgetProvider';
+
+  static const MethodChannel _lockScreenChannel =
+      MethodChannel('com.sakina.app.sakina/lockscreen_widget');
 
   Future<void> syncNextPrayer({
     required DayPrayerSchedule schedule,
@@ -20,6 +32,7 @@ class WidgetSyncService {
     required String gregorianDate,
     required String cityName,
     required bool isArabic,
+    bool lockScreenWidgetEnabled = true,
   }) async {
     if (kIsWeb) return;
     try {
@@ -88,12 +101,49 @@ class WidgetSyncService {
           'isha_time',
           ArabicUtils.formatTime(schedule.timeFor(PrayerName.isha), isArabic: isArabic),
         ),
+        HomeWidgetBridge.saveWidgetData<bool>(
+          'lock_screen_prayer_enabled',
+          lockScreenWidgetEnabled,
+        ),
       ]);
 
-      await HomeWidgetBridge.updateWidget(
-        androidName: 'widgets.$nextPrayerProvider',
-        qualifiedAndroidName: 'com.sakina.app.sakina.widgets.$nextPrayerProvider',
+      await Future.wait([
+        HomeWidgetBridge.updateWidget(
+          androidName: 'widgets.$nextPrayerProvider',
+          qualifiedAndroidName: 'com.sakina.app.sakina.widgets.$nextPrayerProvider',
+        ),
+        HomeWidgetBridge.updateWidget(
+          androidName: 'widgets.$compactPrayerProvider',
+          qualifiedAndroidName: 'com.sakina.app.sakina.widgets.$compactPrayerProvider',
+        ),
+        HomeWidgetBridge.updateWidget(
+          androidName: 'widgets.$allPrayersProvider',
+          qualifiedAndroidName: 'com.sakina.app.sakina.widgets.$allPrayersProvider',
+        ),
+      ]);
+
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        try {
+          await _lockScreenChannel.invokeMethod<bool>(
+            lockScreenWidgetEnabled ? 'refresh' : 'cancel',
+          );
+        } catch (_) {}
+      }
+    } catch (_) {}
+  }
+
+  Future<void> setLockScreenPrayerWidget(bool enabled) async {
+    if (kIsWeb) return;
+    try {
+      await HomeWidgetBridge.saveWidgetData<bool>(
+        'lock_screen_prayer_enabled',
+        enabled,
       );
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        await _lockScreenChannel.invokeMethod<bool>(
+          enabled ? 'refresh' : 'cancel',
+        );
+      }
     } catch (_) {}
   }
 
@@ -114,6 +164,27 @@ class WidgetSyncService {
       await HomeWidgetBridge.updateWidget(
         androidName: 'widgets.$dailyAyahProvider',
         qualifiedAndroidName: 'com.sakina.app.sakina.widgets.$dailyAyahProvider',
+      );
+    } catch (_) {}
+  }
+
+  Future<void> syncDailyHadith(HadithItem hadith, {required bool isArabic}) async {
+    if (kIsWeb) return;
+    try {
+      await Future.wait([
+        HomeWidgetBridge.saveWidgetData<String>(
+          'daily_hadith_text',
+          isArabic ? '«${hadith.arabicText}»' : '"${hadith.englishText}"',
+        ),
+        HomeWidgetBridge.saveWidgetData<String>(
+          'daily_hadith_source',
+          isArabic ? hadith.sourceAr : hadith.sourceEn,
+        ),
+      ]);
+
+      await HomeWidgetBridge.updateWidget(
+        androidName: 'widgets.$dailyHadithProvider',
+        qualifiedAndroidName: 'com.sakina.app.sakina.widgets.$dailyHadithProvider',
       );
     } catch (_) {}
   }

@@ -4,22 +4,27 @@ import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../data/models/prayer_models.dart';
+import '../data/repositories/hadith_repository.dart';
 
 /// Manages local prayer alerts, per-Muezzin custom Adhan sound channels
 /// across Android (`res/raw/adhan_<id>.mp3`) and iOS (`adhan_<id>.caf`),
-/// and recurring hourly Athkar reminders.
+/// recurring hourly Athkar reminders, and recurring Prophetic Hadith reminders.
 class NotificationService {
   static const String channelTakbeer = 'sakina_takbeer_v3';
   static const String channelAlert = 'sakina_alert';
   static const String channelAthkarHourly = 'sakina_athkar_hourly_v1';
+  static const String channelHadithHourly = 'sakina_hadith_hourly_v1';
   static const String channelSpiritualReminders = 'sakina_spiritual_reminders_v1';
 
   static const int _prayerIdBase = 100;
   static const int _prayerIdEnd = 110;
   static const int _athkarIdBase = 200;
   static const int _athkarIdEnd = 224;
+  static const int _hadithIdBase = 250;
+  static const int _hadithIdEnd = 274;
   static const int _spiritualIdBase = 300;
   static const int _spiritualIdEnd = 310;
+  static const int _testHadithId = 997;
   static const int _testAthkarId = 998;
   static const int _testAdhanId = 999;
 
@@ -164,13 +169,25 @@ class NotificationService {
           const AndroidNotificationChannel(
             channelAthkarHourly,
             'تذكير الأذكار كل ساعة',
-            description: 'إشعارات ذكر الله وتذكير الأذكار الدورية كل ساعة',
+            description: 'إشعارات ذكر الله وتذكير الأذكار الدورية تلقائياً',
             importance: Importance.high,
             playSound: true,
             enableVibration: true,
           ),
         );
         _createdChannels.add(channelAthkarHourly);
+
+        await android.createNotificationChannel(
+          const AndroidNotificationChannel(
+            channelHadithHourly,
+            'تذكير الأحاديث النبوية',
+            description: 'إشعارات دورية بأحاديث نبوية صحيحة وموثّقة',
+            importance: Importance.high,
+            playSound: true,
+            enableVibration: true,
+          ),
+        );
+        _createdChannels.add(channelHadithHourly);
 
         await android.createNotificationChannel(
           const AndroidNotificationChannel(
@@ -324,6 +341,26 @@ class NotificationService {
     );
   }
 
+  NotificationDetails _hadithDetails({required String body}) {
+    return NotificationDetails(
+      android: AndroidNotificationDetails(
+        channelHadithHourly,
+        'تذكير الأحاديث النبوية',
+        channelDescription: body,
+        importance: Importance.high,
+        priority: Priority.high,
+        playSound: true,
+        enableVibration: true,
+        styleInformation: BigTextStyleInformation(body),
+      ),
+      iOS: const DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: true,
+      ),
+    );
+  }
+
   Future<void> _zonedScheduleSafe({
     required int id,
     required String title,
@@ -363,7 +400,7 @@ class NotificationService {
   }) async {
     if (!_initialized || kIsWeb) return;
     try {
-      // Cancel ONLY prayer notification IDs (100..109) so hourly Athkar stay scheduled.
+      // Cancel ONLY prayer notification IDs (100..109).
       for (var id = _prayerIdBase; id < _prayerIdEnd; id++) {
         await _plugin.cancel(id: id);
       }
@@ -414,7 +451,7 @@ class NotificationService {
   }
 
   /// Schedules recurring daily Athkar reminder notifications at `:00` of every
-  /// [intervalHours] (`1`, `2`, or `3` hours; default `1` = 24 daily reminders).
+  /// [intervalHours] (`1`, `2`, `3`, or `4` hours).
   Future<void> scheduleHourlyAthkar({
     required bool enabled,
     required int intervalHours,
@@ -431,7 +468,7 @@ class NotificationService {
       }
       if (!enabled) return;
 
-      final step = intervalHours.clamp(1, 3);
+      final step = intervalHours.clamp(1, 4);
       final now = DateTime.now();
       final title = isArabic ? 'ذكر الله • سَكِينَة' : 'Remembrance • Sakina';
 
@@ -450,6 +487,52 @@ class NotificationService {
           body: body,
           scheduledDate: tzTime,
           details: _athkarDetails(body: body),
+        );
+      }
+    } catch (_) {}
+  }
+
+  /// Schedules recurring daily Prophetic Hadith notifications at `:30` of every
+  /// [intervalHours] (`1`, `2`, `3`, or `4` hours), offset 30 minutes from Athkar
+  /// notifications so they never collide.
+  Future<void> scheduleHourlyHadiths({
+    required bool enabled,
+    required int intervalHours,
+    required bool isArabic,
+  }) async {
+    if (!_initialized) {
+      await init();
+    }
+    if (!_initialized || kIsWeb) return;
+    try {
+      // Cancel ONLY Hadith reminder IDs (250..273).
+      for (var id = _hadithIdBase; id < _hadithIdEnd; id++) {
+        await _plugin.cancel(id: id);
+      }
+      if (!enabled) return;
+
+      final step = intervalHours.clamp(1, 4);
+      final now = DateTime.now();
+      final hadiths = HadithRepository.all;
+      final title = isArabic ? 'حديث نبوي • سَكِينَة' : 'Prophetic Hadith • Sakina';
+
+      for (var hour = 0; hour < 24; hour += step) {
+        var scheduled = DateTime(now.year, now.month, now.day, hour, 30);
+        if (!scheduled.isAfter(now)) {
+          scheduled = scheduled.add(const Duration(days: 1));
+        }
+        final tzTime = tz.TZDateTime.from(scheduled, tz.local);
+        final h = hadiths[hour % hadiths.length];
+        final body = isArabic
+            ? '«${h.arabicText}» — ${h.sourceAr}'
+            : '"${h.englishText}" — ${h.sourceEn}';
+
+        await _zonedScheduleSafe(
+          id: _hadithIdBase + hour,
+          title: title,
+          body: body,
+          scheduledDate: tzTime,
+          details: _hadithDetails(body: body),
         );
       }
     } catch (_) {}
@@ -484,8 +567,7 @@ class NotificationService {
     return tz.TZDateTime.from(scheduled, tz.local);
   }
 
-  /// Schedules Sunnah & seasonal reminders using IDs `300..309` without
-  /// touching prayer alerts (`100..109`) or hourly Athkar (`200..223`).
+  /// Schedules Sunnah & seasonal reminders using IDs `300..309`.
   Future<void> scheduleSpiritualReminders({
     required bool fridayKahf,
     required bool nightlyMulk,
@@ -607,6 +689,26 @@ class NotificationService {
         title: isArabic ? 'تذكير الأذكار — سَكِينَة' : 'Sakina Athkar Reminder',
         body: body,
         notificationDetails: _athkarDetails(body: body),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> showTestHadithNotification({required bool isArabic}) async {
+    if (!_initialized) {
+      await init();
+    }
+    if (!_initialized || kIsWeb) return;
+    try {
+      await requestPermissions();
+      final h = HadithRepository.dailyHadith(DateTime.now());
+      final body = isArabic
+          ? '«${h.arabicText}» — ${h.sourceAr}'
+          : '"${h.englishText}" — ${h.sourceEn}';
+      await _plugin.show(
+        id: _testHadithId,
+        title: isArabic ? 'حديث نبوي — سَكِينَة' : 'Sakina Prophetic Hadith',
+        body: body,
+        notificationDetails: _hadithDetails(body: body),
       );
     } catch (_) {}
   }

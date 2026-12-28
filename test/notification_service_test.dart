@@ -25,6 +25,26 @@ void main() {
     );
     expect(NotificationService.channelTakbeer, 'sakina_takbeer_v3');
     expect(NotificationService.channelAthkarHourly, 'sakina_athkar_hourly_v1');
+    expect(NotificationService.channelHadithHourly, 'sakina_hadith_hourly_v1');
+  });
+
+  test('all 6 Android widget XML configs support home_screen|keyguard', () {
+    for (final file in [
+      'next_prayer_widget_info.xml',
+      'daily_ayah_widget_info.xml',
+      'athkar_progress_widget_info.xml',
+      'compact_prayer_widget_info.xml',
+      'all_prayers_widget_info.xml',
+      'daily_hadith_widget_info.xml',
+    ]) {
+      final f = File('android/app/src/main/res/xml/$file');
+      expect(f.existsSync(), isTrue, reason: 'Missing $file');
+      expect(
+        f.readAsStringSync(),
+        contains('home_screen|keyguard'),
+        reason: '$file must support keyguard lock screen',
+      );
+    }
   });
 
   test('hourlyAthkarMessages contains 24 non-empty bilingual authentic Athkar', () {

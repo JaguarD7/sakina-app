@@ -5,6 +5,7 @@ import com.sakina.app.sakina.compass.CompassSensorHandler
 import com.sakina.app.sakina.media.QuranMediaHandler
 import com.sakina.app.sakina.mosque.MosqueSilentHandler
 import com.sakina.app.sakina.updater.AppUpdaterHandler
+import com.sakina.app.sakina.widgets.LockScreenPrayerHelper
 import com.sakina.app.sakina.widgets.WidgetRefreshWorker
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -39,5 +40,21 @@ class MainActivity : FlutterActivity() {
         // Background Quran lock-screen media controller
         val mediaChannel = MethodChannel(messenger, QuranMediaHandler.CHANNEL)
         mediaChannel.setMethodCallHandler(QuranMediaHandler(applicationContext, mediaChannel))
+
+        // Live Lock-Screen Prayer Countdown Bar controller
+        MethodChannel(messenger, "com.sakina.app.sakina/lockscreen_widget")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "refresh" -> {
+                        LockScreenPrayerHelper.refresh(applicationContext)
+                        result.success(true)
+                    }
+                    "cancel" -> {
+                        LockScreenPrayerHelper.cancel(applicationContext)
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
     }
 }
