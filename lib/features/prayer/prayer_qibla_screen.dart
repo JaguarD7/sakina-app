@@ -500,7 +500,7 @@ class _PrayerQiblaScreenState extends State<PrayerQiblaScreen> {
               final active = mosque.enabled && mosque.isSupportedPlatform;
               final silenced = mosque.isSilencedBySakina;
               final badgeText = !mosque.isSupportedPlatform
-                  ? (isAr ? 'أندرويد' : 'Android')
+                  ? (isAr ? 'متصفح' : 'Web')
                   : silenced
                       ? (isAr ? 'صامت الآن' : 'Silent')
                       : active

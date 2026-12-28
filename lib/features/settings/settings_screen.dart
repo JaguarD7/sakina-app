@@ -592,14 +592,18 @@ class SettingsScreen extends StatelessWidget {
                         ),
                         subtitle: Text(
                           !mosque.isSupportedPlatform
-                              ? (isAr ? 'متاح على Android فقط' : 'Android only')
+                              ? (isAr ? 'متاح على Android و iPhone' : 'Available on Android & iPhone')
                               : mosque.enabled
                                   ? (isAr
                                       ? 'مفعّل • نطاق ${ArabicUtils.formatInt(mosque.radiusMeters)} م'
                                       : 'Enabled • ${mosque.radiusMeters} m radius')
                                   : (isAr
-                                      ? 'كتم الجوال تلقائياً عند دخول المسجد'
-                                      : 'Silence phone automatically on entry'),
+                                      ? (mosque.isIos
+                                          ? 'تنبيه تلقائي بالصامت عند دخول المسجد'
+                                          : 'كتم الجوال تلقائياً عند دخول المسجد')
+                                      : (mosque.isIos
+                                          ? 'Auto mosque-entry silent alert'
+                                          : 'Silence phone automatically on entry')),
                           style: TextStyle(
                             fontSize: 11.5,
                             color: palette.muted,

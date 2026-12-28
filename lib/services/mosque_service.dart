@@ -35,6 +35,11 @@ class MosqueService {
   bool get isAndroidSupported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
+  bool get isIosSupported =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+
+  bool get isSupportedPlatform => isAndroidSupported || isIosSupported;
+
   /// Fetches nearby mosques from BOTH commercial Esri ArcGIS POIs (HERE/TomTom)
   /// and expanded OpenStreetMap Overpass (`node`/`way`/`relation` + `building=mosque`)
   /// in parallel, then merges and deduplicates within 35m.
@@ -394,7 +399,7 @@ class MosqueService {
     double lng,
     String label,
   ) async {
-    if (!isAndroidSupported) return false;
+    if (!isSupportedPlatform) return false;
     try {
       return (await _channel.invokeMethod<bool>('openExternalMap', {
             'lat': lat,
@@ -408,7 +413,7 @@ class MosqueService {
   }
 
   Future<NativeMosqueStatus> getStatus() async {
-    if (!isAndroidSupported) return const NativeMosqueStatus();
+    if (!isSupportedPlatform) return const NativeMosqueStatus();
     try {
       final map = await _channel.invokeMapMethod<String, dynamic>('getStatus');
       if (map == null) return const NativeMosqueStatus();
@@ -425,7 +430,7 @@ class MosqueService {
   }
 
   Future<bool> openDndSettings() async {
-    if (!isAndroidSupported) return false;
+    if (!isSupportedPlatform) return false;
     try {
       return (await _channel.invokeMethod<bool>('openDndSettings')) ?? false;
     } catch (_) {
@@ -434,7 +439,7 @@ class MosqueService {
   }
 
   Future<bool> openAppSettings() async {
-    if (!isAndroidSupported) return false;
+    if (!isSupportedPlatform) return false;
     try {
       return (await _channel.invokeMethod<bool>('openAppSettings')) ?? false;
     } catch (_) {
@@ -448,7 +453,7 @@ class MosqueService {
     required MosqueSilentAction actionMode,
     required List<MosquePlace> mosques,
   }) async {
-    if (!isAndroidSupported) return false;
+    if (!isSupportedPlatform) return false;
     try {
       final mosquesJson = jsonEncode(mosques.map((m) => m.toJson()).toList());
       return (await _channel.invokeMethod<bool>('syncConfig', {
@@ -467,7 +472,7 @@ class MosqueService {
     required String mosqueName,
     required MosqueSilentAction actionMode,
   }) async {
-    if (!isAndroidSupported) return false;
+    if (!isSupportedPlatform) return false;
     try {
       return (await _channel.invokeMethod<bool>('enterSilentNow', {
             'mosqueName': mosqueName,
@@ -480,7 +485,7 @@ class MosqueService {
   }
 
   Future<bool> restoreSoundNow() async {
-    if (!isAndroidSupported) return false;
+    if (!isSupportedPlatform) return false;
     try {
       return (await _channel.invokeMethod<bool>('restoreSoundNow')) ?? false;
     } catch (_) {

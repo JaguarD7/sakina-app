@@ -45,7 +45,9 @@ class MosqueProvider extends ChangeNotifier {
     unawaited(refreshStatus());
   }
 
-  bool get isSupportedPlatform => _service.isAndroidSupported;
+  bool get isSupportedPlatform => _service.isSupportedPlatform;
+  bool get isIos => _service.isIosSupported;
+  bool get isAndroid => _service.isAndroidSupported;
   bool get enabled => _enabled;
   int get radiusMeters => _radiusMeters;
   MosqueSilentAction get actionMode => _actionMode;

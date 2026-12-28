@@ -9,8 +9,8 @@ class UpdateProvider extends ChangeNotifier {
   final UpdateService _service;
   final SettingsProvider _settings;
 
-  String _currentVersionName = '2.3.0';
-  int _currentBuildNumber = 19;
+  String _currentVersionName = '2.4.0';
+  int _currentBuildNumber = 20;
   AppReleaseInfo? _latestRelease;
   bool _isChecking = false;
   bool _isDownloading = false;
@@ -113,6 +113,14 @@ class UpdateProvider extends ChangeNotifier {
     final release = _latestRelease;
     if (release == null || _isDownloading) return;
     final isAr = _settings.isArabic;
+
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+      _statusMessage = isAr
+          ? 'لتحديث نسخة الآيفون: حمّل Sakina-iOS.ipa من الموقع وحدّثه عبر iloader أو SideStore (دون حذف بياناتك)'
+          : 'To update on iPhone: download Sakina-iOS.ipa and install via iloader or SideStore (keeps all your data)';
+      notifyListeners();
+      return;
+    }
 
     final allowed = await _service.canRequestPackageInstalls();
     if (!allowed) {

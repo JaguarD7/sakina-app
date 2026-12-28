@@ -20,7 +20,7 @@
 		<string>en</string>
 	</array>
 	<key>CFBundleName</key>
-	<string>سكينة Sakina</string>
+	<string>Sakina</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -29,15 +29,26 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>comgooglemaps</string>
+	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>نستخدم موقعك لحساب مواقيت الصلاة الدقيقة واتجاه القبلة نحو مكة المكرمة.</string>
+	<string>نستخدم موقعك لحساب مواقيت الصلاة الدقيقة واتجاه القبلة نحو مكة المكرمة والبحث عن المساجد القريبة.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>نستخدم موقعك في الخلفية لتنبيهك تلقائياً بوضع الصامت عند دخول المسجد وإعادة الصوت عند مغادرته.</string>
+	<key>NSLocationAlwaysUsageDescription</key>
+	<string>نستخدم موقعك في الخلفية لتنبيهك تلقائياً بوضع الصامت عند دخول المسجد وإعادة الصوت عند مغادرته.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>نستخدم مستشعرات الحركة والبوصلة لتحديد اتجاه القبلة بدقة.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+		<string>location</string>
 	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>

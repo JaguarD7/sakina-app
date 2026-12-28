@@ -1,7 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// Bridges Flutter Quran playback with Android's native lock-screen MediaSession service.
+/// Bridges Flutter Quran playback with native lock-screen media controls
+/// (Android MediaSession & iOS MPNowPlayingInfoCenter / MPRemoteCommandCenter).
 class QuranMediaBridge {
   static const MethodChannel _channel =
       MethodChannel('com.sakina.app.sakina/quran_media');
@@ -12,7 +13,9 @@ class QuranMediaBridge {
   VoidCallback? onStop;
 
   bool get isSupported =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
 
   QuranMediaBridge() {
     if (isSupported) {

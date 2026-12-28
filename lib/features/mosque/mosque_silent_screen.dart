@@ -343,11 +343,15 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
     }
 
     final statusLabel = !mosque.isSupportedPlatform
-        ? (isAr ? 'عرض تجريبي (أندرويد فقط)' : 'Preview (Android only)')
+        ? (isAr ? 'عرض تجريبي (متصفح)' : 'Preview (Web)')
         : mosque.isSilencedBySakina
             ? (isAr
-                ? 'صامت الآن • ${mosque.activeMosqueName ?? 'داخل المسجد'}'
-                : 'Silenced Now • ${mosque.activeMosqueName ?? 'Inside Mosque'}')
+                ? (mosque.isIos
+                    ? 'داخل المسجد • ${mosque.activeMosqueName ?? 'وضع المسجد مفعّل'}'
+                    : 'صامت الآن • ${mosque.activeMosqueName ?? 'داخل المسجد'}')
+                : (mosque.isIos
+                    ? 'In Mosque • ${mosque.activeMosqueName ?? 'Mosque Mode On'}'
+                    : 'Silenced Now • ${mosque.activeMosqueName ?? 'Inside Mosque'}'))
             : mosque.enabled
                 ? (mosque.isServiceRunning
                     ? (isAr
@@ -404,11 +408,47 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
                   Expanded(
                     child: Text(
                       isAr
-                          ? 'ميزة كتم الجوال تلقائياً عند دخول المسجد متاحة على نظام Android فقط لأن أنظمة iOS والمتصفح لا تسمح للتطبيقات بالتحكم في وضع الرنين.'
-                          : 'Automatic phone silencing on mosque entry is available on Android only, as iOS and browsers restrict ringer control.',
+                          ? 'ميزة حارس المسجد تعمل في الخلفية على تطبيقات Android و iPhone فقط. في المتصفح يمكنك استعراض الخريطة والمساجد فقط.'
+                          : 'Background Mosque Guard runs on native Android and iPhone apps only. The browser shows map preview only.',
                       style: TextStyle(
                         fontSize: 12.5,
                         height: 1.45,
+                        color: textColor,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+          ] else if (mosque.isIos) ...[
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? AppColors.nightCardElevated
+                    : AppColors.pastelSage,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: AppColors.sandWarmGold.withValues(alpha: 0.45),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.verified_user_outlined,
+                    color: AppColors.sandWarmGold,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      isAr
+                          ? 'حارس المسجد مفعّل على الآيفون (تتبع جغرافي حتى ٢٠ مسجداً قريباً في الخلفية + تنبيه فوري عند الدخول والخروج).\nولتفعيل الصامت/عدم الإزعاج الحقيقي تلقائياً (بسبب قيود Apple): افتح تطبيق الاختصارات ← التحكم التلقائي ← (+) ← الوصول للموقع (المسجد) ← تعيين التركيز إلى «عدم الإزعاج».'
+                          : 'Mosque Guard is active on iPhone (native background geofencing for up to 20 nearby mosques + instant entry/exit alerts).\nFor automatic system DND (per Apple rules): Shortcuts → Automation → (+) → Arrive at Mosque → Set Focus to Do Not Disturb.',
+                      style: TextStyle(
+                        fontSize: 12.2,
+                        height: 1.5,
                         color: textColor,
                       ),
                     ),
@@ -544,15 +584,25 @@ class _MosqueSilentScreenState extends State<MosqueSilentScreen> {
               child: Column(
                 children: [
                   _PermissionTile(
-                    icon: Icons.do_not_disturb_on_outlined,
-                    title: isAr
-                        ? 'الوصول إلى عدم الإزعاج'
-                        : 'Do Not Disturb Access',
-                    subtitle: mosque.hasDndPermission
-                        ? (isAr ? 'ممنوح وجاهز' : 'Granted & ready')
+                    icon: mosque.isIos
+                        ? Icons.notifications_active_outlined
+                        : Icons.do_not_disturb_on_outlined,
+                    title: mosque.isIos
+                        ? (isAr
+                            ? 'الإشعارات ووضع التركيز'
+                            : 'Notifications & Focus')
                         : (isAr
-                            ? 'مطلوب لكتم الصوت وإعادته تلقائياً'
-                            : 'Required to silence & restore ringer'),
+                            ? 'الوصول إلى عدم الإزعاج'
+                            : 'Do Not Disturb Access'),
+                    subtitle: mosque.isIos
+                        ? (isAr
+                            ? 'إشعار فوري عند دخول المسجد وخروجه'
+                            : 'Instant alert on mosque entry & exit')
+                        : mosque.hasDndPermission
+                            ? (isAr ? 'ممنوح وجاهز' : 'Granted & ready')
+                            : (isAr
+                                ? 'مطلوب لكتم الصوت وإعادته تلقائياً'
+                                : 'Required to silence & restore ringer'),
                     granted: mosque.hasDndPermission,
                     isDark: isDark,
                     onTap: mosque.openDndSettings,
