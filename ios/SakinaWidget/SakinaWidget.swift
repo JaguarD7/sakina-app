@@ -1,52 +1,187 @@
 import SwiftUI
 import WidgetKit
 
-// MARK: - Shared App Group Store
+// MARK: - Signer-Agnostic Shared App Group Store
 
 private enum SakinaWidgetStore {
-    static let appGroupId = "group.com.sakina.app.sakina"
+    static let fallbackAppGroupId = "group.com.sakina.app.sakina"
+    static let snapshotFileName = "sakina_widget_snapshot.json"
 
-    static var defaults: UserDefaults {
-        UserDefaults(suiteName: appGroupId) ?? .standard
-    }
+    static func resolveAppGroupId() -> String? {
+        var candidates: [String] = []
+        var seen = Set<String>()
 
-    static func string(_ key: String, fallback: String) -> String {
-        let value = defaults.string(forKey: key)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return (value?.isEmpty == false) ? value! : fallback
-    }
-
-    static func double(_ key: String) -> Double? {
-        guard let num = defaults.object(forKey: key) as? NSNumber else { return nil }
-        return num.doubleValue
-    }
-
-    static func int(_ key: String, fallback: Int = 0) -> Int {
-        guard let num = defaults.object(forKey: key) as? NSNumber else { return fallback }
-        return num.intValue
-    }
-
-    static func parseUpcomingPrayer(after now: Date) -> (name: String, date: Date, index: Int)? {
-        let csv = defaults.string(forKey: "prayer_epochs_csv") ?? ""
-        let parts = csv.split(separator: ",")
-        var parsed: [(String, Date, Int)] = []
-        for (idx, part) in parts.enumerated() {
-            let pair = part.split(separator: "|")
-            guard pair.count == 2, let ms = Double(pair[1]) else { continue }
-            parsed.append((String(pair[0]), Date(timeIntervalSince1970: ms / 1000.0), idx))
+        func appendCandidate(_ raw: String) {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, !trimmed.contains("*"), !seen.contains(trimmed) else { return }
+            seen.insert(trimmed)
+            candidates.append(trimmed)
         }
-        if let next = parsed.first(where: { $0.1 > now }) {
-            return next
+
+        let mainURL = Bundle.main.bundleURL
+        let containingURL: URL? = mainURL.pathExtension == "appex"
+            ? mainURL.deletingLastPathComponent().deletingLastPathComponent()
+            : nil
+
+        // 1. Parse embedded.mobileprovision from extension and containing app bundle.
+        var profileGroups: [String] = []
+        for baseURL in [mainURL, containingURL].compactMap({ $0 }) {
+            let profileURL = baseURL.appendingPathComponent("embedded.mobileprovision")
+            profileGroups.append(contentsOf: parseAppGroups(fromProvisionAt: profileURL))
         }
-        if let epochMs = double("next_prayer_epoch_ms") {
-            let date = Date(timeIntervalSince1970: epochMs / 1000.0)
-            let name = string("next_prayer_name", fallback: "الصلاة القادمة")
-            return (name, date, int("next_prayer_index", fallback: 0))
+        for g in profileGroups.sorted() {
+            appendCandidate(g)
+        }
+
+        // 2. Check ALTAppGroups injected by AltStore / SideStore.
+        if let altGroups = Bundle.main.infoDictionary?["ALTAppGroups"] as? [String] {
+            for g in altGroups { appendCandidate(g) }
+        }
+        if let appURL = containingURL {
+            let infoURL = appURL.appendingPathComponent("Info.plist")
+            if let data = try? Data(contentsOf: infoURL),
+               let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any],
+               let altGroups = plist["ALTAppGroups"] as? [String] {
+                for g in altGroups { appendCandidate(g) }
+            }
+        }
+
+        // 3. Derive group.<mainBundleId> (stripping extension suffix when running inside .appex).
+        if let bundleId = Bundle.main.bundleIdentifier, !bundleId.isEmpty {
+            let mainBundleId: String
+            if mainURL.pathExtension == "appex", let dot = bundleId.lastIndex(of: ".") {
+                mainBundleId = String(bundleId[..<dot])
+            } else {
+                mainBundleId = bundleId
+            }
+            appendCandidate("group.\(mainBundleId)")
+        }
+
+        // 4. Hardcoded default fallback.
+        appendCandidate(fallbackAppGroupId)
+
+        let fm = FileManager.default
+        for candidate in candidates {
+            if fm.containerURL(forSecurityApplicationGroupIdentifier: candidate) != nil {
+                return candidate
+            }
         }
         return nil
     }
+
+    private static func parseAppGroups(fromProvisionAt url: URL) -> [String] {
+        guard let rawData = try? Data(contentsOf: url) else { return [] }
+        let startMarker = Data("<plist".utf8)
+        let endMarker = Data("</plist>".utf8)
+        guard let startRange = rawData.range(of: startMarker),
+              let endRange = rawData.range(of: endMarker, in: startRange.lowerBound..<rawData.endIndex)
+        else { return [] }
+
+        let plistData = rawData.subdata(in: startRange.lowerBound..<endRange.upperBound)
+        guard let plist = try? PropertyListSerialization.propertyList(from: plistData, options: [], format: nil) as? [String: Any],
+              let entitlements = plist["Entitlements"] as? [String: Any],
+              let groups = entitlements["com.apple.security.application-groups"] as? [String]
+        else { return [] }
+
+        return groups
+    }
+
+    struct StoreContext {
+        let groupId: String?
+        let defaults: UserDefaults?
+        let snapshot: [String: Any]
+
+        var hasAppGroup: Bool { groupId != nil }
+
+        func string(_ key: String) -> String? {
+            if let s = snapshot[key] as? String {
+                let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !t.isEmpty { return t }
+            }
+            if let s = defaults?.string(forKey: key) {
+                let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !t.isEmpty { return t }
+            }
+            return nil
+        }
+
+        func string(_ key: String, fallback: String) -> String {
+            return string(key) ?? fallback
+        }
+
+        func double(_ key: String) -> Double? {
+            if let num = snapshot[key] as? NSNumber {
+                return num.doubleValue
+            }
+            if let d = snapshot[key] as? Double {
+                return d
+            }
+            if let i = snapshot[key] as? Int {
+                return Double(i)
+            }
+            if let num = defaults?.object(forKey: key) as? NSNumber {
+                return num.doubleValue
+            }
+            return nil
+        }
+
+        func int(_ key: String, fallback: Int = 0) -> Int {
+            if let num = snapshot[key] as? NSNumber {
+                return num.intValue
+            }
+            if let i = snapshot[key] as? Int {
+                return i
+            }
+            if let num = defaults?.object(forKey: key) as? NSNumber {
+                return num.intValue
+            }
+            return fallback
+        }
+
+        func parseUpcomingPrayer(after now: Date) -> (name: String, date: Date, index: Int)? {
+            let csv = string("prayer_epochs_csv") ?? ""
+            let parts = csv.split(separator: ",")
+            var parsed: [(String, Date, Int)] = []
+            for (idx, part) in parts.enumerated() {
+                let pair = part.split(separator: "|")
+                guard pair.count == 2, let ms = Double(pair[1]) else { continue }
+                parsed.append((String(pair[0]), Date(timeIntervalSince1970: ms / 1000.0), idx))
+            }
+            if let next = parsed.first(where: { $0.1 > now }) {
+                return next
+            }
+            if let epochMs = double("next_prayer_epoch_ms") {
+                let date = Date(timeIntervalSince1970: epochMs / 1000.0)
+                let name = string("next_prayer_name", fallback: "الصلاة القادمة")
+                return (name, date, int("next_prayer_index", fallback: 0))
+            }
+            return nil
+        }
+    }
+
+    static func loadContext() -> StoreContext {
+        let groupId = resolveAppGroupId()
+        var snapshot: [String: Any] = [:]
+        var defaults: UserDefaults? = nil
+
+        if let gid = groupId {
+            defaults = UserDefaults(suiteName: gid)
+            if let containerURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: gid) {
+                let fileURL = containerURL.appendingPathComponent(snapshotFileName)
+                if let data = try? Data(contentsOf: fileURL),
+                   let json = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any] {
+                    snapshot = json
+                }
+            }
+        } else {
+            defaults = .standard
+        }
+
+        return StoreContext(groupId: groupId, defaults: defaults, snapshot: snapshot)
+    }
 }
 
-// MARK: - Sakina Palette
+// MARK: - Sakina Palette & iOS 15–18 Compatibility Helpers
 
 private enum SakinaColors {
     static let bgTop = Color(red: 0.06, green: 0.16, blue: 0.13)
@@ -79,6 +214,23 @@ private extension View {
             )
         }
     }
+
+    @ViewBuilder
+    func sakinaAccessoryBackground() -> some View {
+        if #available(iOS 17.0, *) {
+            containerBackground(for: .widget) {
+                Color.clear
+            }
+        } else {
+            self
+        }
+    }
+}
+
+private extension WidgetConfiguration {
+    func sakinaContentMarginsDisabled() -> some WidgetConfiguration {
+        contentMarginsDisabled()
+    }
 }
 
 // MARK: - Timeline Entry
@@ -99,18 +251,19 @@ struct SakinaEntry: TimelineEntry {
     let reminderText: String
     let reminderSource: String
     let hasSyncedData: Bool
+    let hasAppGroup: Bool
 }
 
 struct SakinaProvider: TimelineProvider {
-    private func loadEntry(for date: Date) -> SakinaEntry {
-        let upcoming = SakinaWidgetStore.parseUpcomingPrayer(after: date)
-        let hasData = SakinaWidgetStore.double("next_prayer_epoch_ms") != nil ||
-            SakinaWidgetStore.defaults.string(forKey: "fajr_time") != nil
+    private func loadEntry(for date: Date, ctx: SakinaWidgetStore.StoreContext) -> SakinaEntry {
+        let upcoming = ctx.parseUpcomingPrayer(after: date)
+        let hasData = ctx.double("next_prayer_epoch_ms") != nil || ctx.string("fajr_time") != nil
+        let syncPrompt = ctx.hasAppGroup ? "افتح سكينة للمزامنة" : "أعد التثبيت مع App Group"
 
-        let hadith = SakinaWidgetStore.defaults.string(forKey: "daily_hadith_text")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let hadithSrc = SakinaWidgetStore.defaults.string(forKey: "daily_hadith_source")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let ayah = SakinaWidgetStore.defaults.string(forKey: "daily_ayah_text")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let ayahRef = SakinaWidgetStore.defaults.string(forKey: "daily_ayah_ref")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let hadith = ctx.string("daily_hadith_text") ?? ""
+        let hadithSrc = ctx.string("daily_hadith_source") ?? ""
+        let ayah = ctx.string("daily_ayah_text") ?? ""
+        let ayahRef = ctx.string("daily_ayah_ref") ?? ""
 
         let reminderText: String
         let reminderSource: String
@@ -122,7 +275,7 @@ struct SakinaProvider: TimelineProvider {
             reminderSource = ayahRef.isEmpty ? "القرآن الكريم" : ayahRef
         } else {
             reminderText = "«أَحَبُّ الأَعْمَالِ إِلَى اللَّهِ أَدْوَمُهَا وَإِنْ قَلَّ»"
-            reminderSource = "متفق عليه • افتح سكينة للمزامنة"
+            reminderSource = "متفق عليه • \(syncPrompt)"
         }
 
         let formattedNextTime: String
@@ -132,48 +285,50 @@ struct SakinaProvider: TimelineProvider {
             f.dateFormat = "h:mm a"
             formattedNextTime = f.string(from: upDate)
         } else {
-            formattedNextTime = SakinaWidgetStore.string("next_prayer_time", fallback: "--:--")
+            formattedNextTime = ctx.string("next_prayer_time", fallback: "--:--")
         }
 
         return SakinaEntry(
             date: date,
-            nextPrayerName: upcoming?.name ?? SakinaWidgetStore.string("next_prayer_name", fallback: "الصلاة القادمة"),
+            nextPrayerName: upcoming?.name ?? ctx.string("next_prayer_name", fallback: "الصلاة القادمة"),
             nextPrayerTimeText: formattedNextTime,
             nextPrayerDate: upcoming?.date,
-            nextPrayerIndex: upcoming?.index ?? SakinaWidgetStore.int("next_prayer_index", fallback: 0),
-            hijriDate: SakinaWidgetStore.string("hijri_date", fallback: "سكينة"),
-            cityName: SakinaWidgetStore.string("city_name", fallback: "افتح التطبيق للمزامنة"),
-            fajr: SakinaWidgetStore.string("fajr_time", fallback: "--:--"),
-            dhuhr: SakinaWidgetStore.string("dhuhr_time", fallback: "--:--"),
-            asr: SakinaWidgetStore.string("asr_time", fallback: "--:--"),
-            maghrib: SakinaWidgetStore.string("maghrib_time", fallback: "--:--"),
-            isha: SakinaWidgetStore.string("isha_time", fallback: "--:--"),
+            nextPrayerIndex: upcoming?.index ?? ctx.int("next_prayer_index", fallback: 0),
+            hijriDate: ctx.string("hijri_date", fallback: "سكينة"),
+            cityName: ctx.string("city_name", fallback: syncPrompt),
+            fajr: ctx.string("fajr_time", fallback: "--:--"),
+            dhuhr: ctx.string("dhuhr_time", fallback: "--:--"),
+            asr: ctx.string("asr_time", fallback: "--:--"),
+            maghrib: ctx.string("maghrib_time", fallback: "--:--"),
+            isha: ctx.string("isha_time", fallback: "--:--"),
             reminderText: reminderText,
             reminderSource: reminderSource,
-            hasSyncedData: hasData
+            hasSyncedData: hasData,
+            hasAppGroup: ctx.hasAppGroup
         )
     }
 
     func placeholder(in context: Context) -> SakinaEntry {
-        loadEntry(for: Date())
+        loadEntry(for: Date(), ctx: SakinaWidgetStore.loadContext())
     }
 
     func getSnapshot(in context: Context, completion: @escaping (SakinaEntry) -> Void) {
-        completion(loadEntry(for: Date()))
+        completion(loadEntry(for: Date(), ctx: SakinaWidgetStore.loadContext()))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<SakinaEntry>) -> Void) {
         let now = Date()
-        var entries: [SakinaEntry] = [loadEntry(for: now)]
+        let ctx = SakinaWidgetStore.loadContext()
+        var entries: [SakinaEntry] = [loadEntry(for: now, ctx: ctx)]
 
         // Pre-schedule refreshes right after each upcoming prayer so the widget rolls forward automatically.
-        let csv = SakinaWidgetStore.defaults.string(forKey: "prayer_epochs_csv") ?? ""
+        let csv = ctx.string("prayer_epochs_csv") ?? ""
         for part in csv.split(separator: ",") {
             let pair = part.split(separator: "|")
             guard pair.count == 2, let ms = Double(pair[1]) else { continue }
             let prayerTime = Date(timeIntervalSince1970: ms / 1000.0).addingTimeInterval(2)
             if prayerTime > now {
-                entries.append(loadEntry(for: prayerTime))
+                entries.append(loadEntry(for: prayerTime, ctx: ctx))
             }
         }
 
@@ -204,7 +359,7 @@ struct SakinaNextPrayerView: View {
     }
 
     private var smallView: some View {
-        VStack(alignment: .trailing, spacing: 6) {
+        VStack(alignment: .leading, spacing: 5) {
             HStack {
                 Text(entry.hijriDate)
                     .font(.system(size: 10, weight: .semibold))
@@ -220,9 +375,10 @@ struct SakinaNextPrayerView: View {
                 .font(.system(size: 11, weight: .medium))
                 .foregroundColor(SakinaColors.textMuted)
             Text(entry.nextPrayerName)
-                .font(.system(size: 22, weight: .bold))
+                .font(.system(size: 21, weight: .bold))
                 .foregroundColor(SakinaColors.goldSoft)
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
             Text(entry.nextPrayerTimeText)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(SakinaColors.textLight)
@@ -231,22 +387,23 @@ struct SakinaNextPrayerView: View {
                     .font(.system(size: 16, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundColor(SakinaColors.gold)
-                    .multilineTextAlignment(.trailing)
+                    .multilineTextAlignment(.leading)
             } else {
-                Text(entry.hasSyncedData ? "حان الآن" : "افتح سكينة")
-                    .font(.system(size: 12, weight: .bold))
+                Text(entry.hasSyncedData ? "حان الآن" : (entry.hasAppGroup ? "افتح سكينة" : "أعد التثبيت"))
+                    .font(.system(size: 11.5, weight: .bold))
                     .foregroundColor(SakinaColors.gold)
+                    .lineLimit(1)
             }
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-        .sakinaWidgetBackground()
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .environment(\.layoutDirection, .rightToLeft)
+        .sakinaWidgetBackground()
     }
 
     private var mediumView: some View {
-        HStack(spacing: 14) {
-            VStack(alignment: .trailing, spacing: 5) {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
                     Image(systemName: "moon.stars.fill")
                         .font(.system(size: 13))
@@ -258,9 +415,10 @@ struct SakinaNextPrayerView: View {
                 }
                 Spacer(minLength: 2)
                 Text("الصلاة القادمة: \(entry.nextPrayerName)")
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.system(size: 17.5, weight: .bold))
                     .foregroundColor(SakinaColors.goldSoft)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 Text(entry.hijriDate)
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundColor(SakinaColors.textMuted)
@@ -270,7 +428,7 @@ struct SakinaNextPrayerView: View {
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundColor(SakinaColors.textLight)
             }
-            .frame(maxWidth: .infinity, alignment: .trailing)
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             VStack(spacing: 4) {
                 Text("المتبقي")
@@ -278,7 +436,7 @@ struct SakinaNextPrayerView: View {
                     .foregroundColor(SakinaColors.textMuted)
                 if let target = entry.nextPrayerDate, target > entry.date {
                     Text(target, style: .timer)
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .font(.system(size: 19, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .foregroundColor(SakinaColors.gold)
                         .multilineTextAlignment(.center)
@@ -293,67 +451,73 @@ struct SakinaNextPrayerView: View {
             .background(SakinaColors.cardHighlight)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
-        .padding(16)
+        .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .sakinaWidgetBackground()
         .environment(\.layoutDirection, .rightToLeft)
+        .sakinaWidgetBackground()
     }
 
     @available(iOS 16.0, *)
-    @ViewBuilder
     private var lockScreenView: some View {
-        switch family {
-        case .accessoryInline:
-            if let target = entry.nextPrayerDate, target > entry.date {
-                Label {
-                    Text("\(entry.nextPrayerName) • ") + Text(target, style: .timer)
-                } icon: {
-                    Image(systemName: "moon.stars.fill")
-                }
-            } else {
-                Label("\(entry.nextPrayerName) \(entry.nextPrayerTimeText)", systemImage: "moon.stars.fill")
-            }
-        case .accessoryCircular:
-            VStack(spacing: 1) {
-                Image(systemName: "moon.stars.fill")
-                    .font(.system(size: 11))
-                Text(entry.nextPrayerName)
-                    .font(.system(size: 10, weight: .bold))
-                    .lineLimit(1)
+        Group {
+            switch family {
+            case .accessoryInline:
                 if let target = entry.nextPrayerDate, target > entry.date {
-                    Text(target, style: .timer)
-                        .font(.system(size: 9.5, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                        .multilineTextAlignment(.center)
+                    Label {
+                        Text("\(entry.nextPrayerName) • ") + Text(target, style: .timer)
+                    } icon: {
+                        Image(systemName: "moon.stars.fill")
+                    }
+                } else {
+                    Label("\(entry.nextPrayerName) \(entry.nextPrayerTimeText)", systemImage: "moon.stars.fill")
                 }
-            }
-        default:
-            VStack(alignment: .trailing, spacing: 2) {
-                HStack(spacing: 4) {
+            case .accessoryCircular:
+                VStack(spacing: 1) {
                     Image(systemName: "moon.stars.fill")
-                        .font(.system(size: 10))
-                    Text("الصلاة القادمة: \(entry.nextPrayerName)")
-                        .font(.system(size: 12.5, weight: .bold))
+                        .font(.system(size: 11))
+                    Text(entry.nextPrayerName)
+                        .font(.system(size: 10, weight: .bold))
                         .lineLimit(1)
-                }
-                HStack(spacing: 6) {
-                    Text(entry.nextPrayerTimeText)
-                        .font(.system(size: 11.5, weight: .medium))
                     if let target = entry.nextPrayerDate, target > entry.date {
-                        Text("•")
                         Text(target, style: .timer)
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .font(.system(size: 9.5, weight: .semibold, design: .rounded))
                             .monospacedDigit()
+                            .multilineTextAlignment(.center)
+                    } else {
+                        Text(entry.nextPrayerTimeText)
+                            .font(.system(size: 9, weight: .semibold))
+                            .lineLimit(1)
                     }
                 }
-                Text(entry.hijriDate)
-                    .font(.system(size: 10))
-                    .opacity(0.8)
-                    .lineLimit(1)
+            default:
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "moon.stars.fill")
+                            .font(.system(size: 10))
+                        Text("الصلاة القادمة: \(entry.nextPrayerName)")
+                            .font(.system(size: 12.5, weight: .bold))
+                            .lineLimit(1)
+                    }
+                    HStack(spacing: 6) {
+                        Text(entry.nextPrayerTimeText)
+                            .font(.system(size: 11.5, weight: .medium))
+                        if let target = entry.nextPrayerDate, target > entry.date {
+                            Text("•")
+                            Text(target, style: .timer)
+                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                        }
+                    }
+                    Text(entry.hasSyncedData ? entry.hijriDate : entry.cityName)
+                        .font(.system(size: 10))
+                        .opacity(0.8)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .environment(\.layoutDirection, .rightToLeft)
             }
-            .frame(maxWidth: .infinity, alignment: .trailing)
-            .environment(\.layoutDirection, .rightToLeft)
         }
+        .sakinaAccessoryBackground()
     }
 }
 
@@ -374,6 +538,7 @@ struct SakinaNextPrayerWidget: Widget {
         .configurationDisplayName("الصلاة القادمة • سكينة")
         .description("يعرض الصلاة القادمة والوقت المتبقي لها حيّاً على الشاشة الرئيسية وشاشة القفل.")
         .supportedFamilies(supportedFamilies)
+        .sakinaContentMarginsDisabled()
     }
 }
 
@@ -400,7 +565,7 @@ struct SakinaAllPrayersView: View {
                         .font(.system(size: 12))
                         .foregroundColor(SakinaColors.gold)
                     Text("مواقيت الصلاة • \(entry.cityName)")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(size: 11.5, weight: .bold))
                         .foregroundColor(SakinaColors.goldSoft)
                         .lineLimit(1)
                 }
@@ -411,7 +576,7 @@ struct SakinaAllPrayersView: View {
                     .lineLimit(1)
             }
 
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 ForEach(items, id: \.2) { item in
                     let isNext = entry.hasSyncedData && item.2 == entry.nextPrayerIndex
                     VStack(spacing: 4) {
@@ -422,10 +587,11 @@ struct SakinaAllPrayersView: View {
                             .font(.system(size: 10.5, weight: isNext ? .bold : .semibold))
                             .foregroundColor(SakinaColors.textLight)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.75)
+                            .minimumScaleFactor(0.7)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
+                    .padding(.horizontal, 2)
                     .background(isNext ? SakinaColors.cardHighlight : Color.white.opacity(0.04))
                     .overlay(
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -445,12 +611,17 @@ struct SakinaAllPrayersView: View {
                         .monospacedDigit()
                         .foregroundColor(SakinaColors.gold)
                 }
+            } else if !entry.hasSyncedData {
+                Text(entry.hasAppGroup ? "افتح تطبيق سكينة لمزامنة المواقيت" : "أعد التثبيت مع تفعيل App Group")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundColor(SakinaColors.gold)
+                    .lineLimit(1)
             }
         }
-        .padding(14)
+        .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .sakinaWidgetBackground()
         .environment(\.layoutDirection, .rightToLeft)
+        .sakinaWidgetBackground()
     }
 }
 
@@ -464,6 +635,7 @@ struct SakinaAllPrayersWidget: Widget {
         .configurationDisplayName("مواقيت الصلوات الخمس • سكينة")
         .description("عرض جميع الصلوات الخمس مع تمييز الصلاة القادمة والعدّاد الحي.")
         .supportedFamilies([.systemMedium])
+        .sakinaContentMarginsDisabled()
     }
 }
 
@@ -475,19 +647,21 @@ struct SakinaDailyReminderView: View {
 
     var body: some View {
         if #available(iOS 16.0, *), family == .accessoryRectangular {
-            VStack(alignment: .trailing, spacing: 2) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(entry.reminderText)
                     .font(.system(size: 11, weight: .semibold))
+                    .multilineTextAlignment(.leading)
                     .lineLimit(2)
                 Text(entry.reminderSource)
                     .font(.system(size: 9.5))
                     .opacity(0.75)
                     .lineLimit(1)
             }
-            .frame(maxWidth: .infinity, alignment: .trailing)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .environment(\.layoutDirection, .rightToLeft)
+            .sakinaAccessoryBackground()
         } else {
-            VStack(alignment: .trailing, spacing: 8) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     HStack(spacing: 5) {
                         Image(systemName: "text.quote")
@@ -506,7 +680,7 @@ struct SakinaDailyReminderView: View {
                 Text(entry.reminderText)
                     .font(.system(size: 13.5, weight: .semibold))
                     .foregroundColor(SakinaColors.textLight)
-                    .multilineTextAlignment(.trailing)
+                    .multilineTextAlignment(.leading)
                     .lineLimit(3)
                 Spacer(minLength: 2)
                 Text(entry.reminderSource)
@@ -514,10 +688,10 @@ struct SakinaDailyReminderView: View {
                     .foregroundColor(SakinaColors.gold)
                     .lineLimit(1)
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-            .sakinaWidgetBackground()
+            .padding(12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .environment(\.layoutDirection, .rightToLeft)
+            .sakinaWidgetBackground()
         }
     }
 }
@@ -539,6 +713,7 @@ struct SakinaDailyReminderWidget: Widget {
         .configurationDisplayName("حديث وآية اليوم • سكينة")
         .description("حديث نبوي شريف أو آية قرآنية متجددة يومياً على شاشتك الرئيسية وشاشة القفل.")
         .supportedFamilies(supportedFamilies)
+        .sakinaContentMarginsDisabled()
     }
 }
 

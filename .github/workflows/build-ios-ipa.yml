@@ -57,6 +57,15 @@ jobs:
           ls -la build/ios/iphoneos/Runner.app/PlugIns/
           test -d build/ios/iphoneos/Runner.app/PlugIns/SakinaWidget.appex
 
+      - name: Embed and verify App Group entitlements (for sideloaders)
+        run: |
+          codesign --force --sign - --entitlements ios/SakinaWidget/SakinaWidget.entitlements build/ios/iphoneos/Runner.app/PlugIns/SakinaWidget.appex
+          codesign --force --sign - --entitlements ios/Runner/Runner.entitlements build/ios/iphoneos/Runner.app
+          echo "Verifying embedded App Group entitlements..."
+          codesign -d --entitlements :- build/ios/iphoneos/Runner.app/PlugIns/SakinaWidget.appex 2>/dev/null | grep -q "group.com.sakina.app.sakina"
+          codesign -d --entitlements :- build/ios/iphoneos/Runner.app 2>/dev/null | grep -q "group.com.sakina.app.sakina"
+          echo "App Group entitlements verified in BOTH Runner.app and SakinaWidget.appex!"
+
       - name: Package Runner.app into Sakina-iOS.ipa
         run: |
           mkdir -p Payload

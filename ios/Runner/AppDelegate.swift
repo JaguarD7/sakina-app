@@ -73,13 +73,25 @@ import WidgetKit
     mediaHandler = media
     mediaChannel.setMethodCallHandler(media.handle)
 
-    // 4. Native iOS WidgetKit reload bridge
+    // 4. Native iOS WidgetKit bridge (dynamic App Group + atomic snapshot + reload)
     let widgetChannel = FlutterMethodChannel(
       name: "com.sakina.app.sakina/lockscreen_widget",
       binaryMessenger: messenger
     )
     widgetChannel.setMethodCallHandler { call, result in
       switch call.method {
+      case "getAppGroupId":
+        result(SakinaAppGroupResolver.resolve())
+      case "saveSnapshot":
+        guard let args = call.arguments as? [String: Any] else {
+          result(false)
+          return
+        }
+        let saved = SakinaAppGroupResolver.saveSnapshot(args)
+        if #available(iOS 14.0, *) {
+          WidgetCenter.shared.reloadAllTimelines()
+        }
+        result(saved)
       case "refresh", "cancel":
         if #available(iOS 14.0, *) {
           WidgetCenter.shared.reloadAllTimelines()
@@ -89,6 +101,115 @@ import WidgetKit
         result(FlutterMethodNotImplemented)
       }
     }
+  }
+}
+
+/// Signer-agnostic runtime App Group resolver matching SakinaWidget.swift so widgets keep
+/// working even when sideloaders (iloader / SideStore / AltStore) rewrite the App Group ID.
+private enum SakinaAppGroupResolver {
+  static let fallbackAppGroupId = "group.com.sakina.app.sakina"
+  static let snapshotFileName = "sakina_widget_snapshot.json"
+
+  static func resolve() -> String? {
+    var candidates: [String] = []
+    var seen = Set<String>()
+
+    func appendCandidate(_ raw: String) {
+      let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !trimmed.isEmpty, !trimmed.contains("*"), !seen.contains(trimmed) else { return }
+      seen.insert(trimmed)
+      candidates.append(trimmed)
+    }
+
+    // 1. Parse com.apple.security.application-groups from embedded.mobileprovision
+    let profileURL = Bundle.main.bundleURL.appendingPathComponent("embedded.mobileprovision")
+    for group in parseAppGroups(fromProvisionAt: profileURL).sorted() {
+      appendCandidate(group)
+    }
+
+    // 2. Check ALTAppGroups injected by AltStore / SideStore
+    if let altGroups = Bundle.main.infoDictionary?["ALTAppGroups"] as? [String] {
+      for group in altGroups { appendCandidate(group) }
+    }
+
+    // 3. Derive group.<bundleId>
+    if let bundleId = Bundle.main.bundleIdentifier, !bundleId.isEmpty {
+      appendCandidate("group.\(bundleId)")
+    }
+
+    // 4. Hardcoded default fallback
+    appendCandidate(fallbackAppGroupId)
+
+    let fm = FileManager.default
+    for candidate in candidates {
+      if fm.containerURL(forSecurityApplicationGroupIdentifier: candidate) != nil {
+        return candidate
+      }
+    }
+    return nil
+  }
+
+  static func saveSnapshot(_ incoming: [String: Any]) -> Bool {
+    guard let groupId = resolve() else { return false }
+
+    let defaults = UserDefaults(suiteName: groupId)
+    for (key, value) in incoming {
+      if value is NSNull {
+        defaults?.removeObject(forKey: key)
+      } else {
+        defaults?.set(value, forKey: key)
+      }
+    }
+    defaults?.synchronize()
+
+    guard let containerURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupId) else {
+      return false
+    }
+
+    let fileURL = containerURL.appendingPathComponent(snapshotFileName)
+    var merged: [String: Any] = [:]
+    if let existingData = try? Data(contentsOf: fileURL),
+       let existingJson = try? JSONSerialization.jsonObject(with: existingData, options: []) as? [String: Any] {
+      merged = existingJson
+    }
+
+    for (key, value) in incoming {
+      if value is NSNull {
+        merged.removeValue(forKey: key)
+      } else if JSONSerialization.isValidJSONObject(["v": value]) {
+        merged[key] = value
+      }
+    }
+
+    guard JSONSerialization.isValidJSONObject(merged),
+          let outData = try? JSONSerialization.data(withJSONObject: merged, options: [])
+    else {
+      return false
+    }
+
+    do {
+      try outData.write(to: fileURL, options: .atomic)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  private static func parseAppGroups(fromProvisionAt url: URL) -> [String] {
+    guard let rawData = try? Data(contentsOf: url) else { return [] }
+    let startMarker = Data("<plist".utf8)
+    let endMarker = Data("</plist>".utf8)
+    guard let startRange = rawData.range(of: startMarker),
+          let endRange = rawData.range(of: endMarker, in: startRange.lowerBound..<rawData.endIndex)
+    else { return [] }
+
+    let plistData = rawData.subdata(in: startRange.lowerBound..<endRange.upperBound)
+    guard let plist = try? PropertyListSerialization.propertyList(from: plistData, options: [], format: nil) as? [String: Any],
+          let entitlements = plist["Entitlements"] as? [String: Any],
+          let groups = entitlements["com.apple.security.application-groups"] as? [String]
+    else { return [] }
+
+    return groups
   }
 }
 

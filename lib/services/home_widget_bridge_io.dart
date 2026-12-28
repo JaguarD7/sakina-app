@@ -1,10 +1,13 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
 
 class HomeWidgetBridge {
   HomeWidgetBridge._();
 
   static const String iosAppGroupId = 'group.com.sakina.app.sakina';
+  static const MethodChannel _iosWidgetChannel =
+      MethodChannel('com.sakina.app.sakina/lockscreen_widget');
   static bool _appGroupConfigured = false;
 
   static Future<void> _ensureIosAppGroup() async {
@@ -13,8 +16,16 @@ class HomeWidgetBridge {
         defaultTargetPlatform != TargetPlatform.iOS) {
       return;
     }
+    var resolvedGroupId = iosAppGroupId;
     try {
-      await HomeWidget.setAppGroupId(iosAppGroupId);
+      final dynamicGroup =
+          await _iosWidgetChannel.invokeMethod<String>('getAppGroupId');
+      if (dynamicGroup != null && dynamicGroup.trim().isNotEmpty) {
+        resolvedGroupId = dynamicGroup.trim();
+      }
+    } catch (_) {}
+    try {
+      await HomeWidget.setAppGroupId(resolvedGroupId);
       _appGroupConfigured = true;
     } catch (_) {}
   }

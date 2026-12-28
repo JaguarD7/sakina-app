@@ -54,58 +54,66 @@ class WidgetSyncService {
           .map((e) => '${e.name.label(isArabic: true)}|${e.time.millisecondsSinceEpoch}')
           .join(',');
 
+      final nextPrayerName = next.name.label(isArabic: isArabic);
+      final nextPrayerTime = ArabicUtils.formatTime(next.time, isArabic: isArabic);
+      final nextPrayerEpochMs = next.time.millisecondsSinceEpoch;
+      final prevPrayerEpochMs = prev.millisecondsSinceEpoch;
+      final safeNextIndex = nextIndex >= 0 ? nextIndex : 0;
+      final fajrTime = ArabicUtils.formatTime(schedule.timeFor(PrayerName.fajr), isArabic: isArabic);
+      final dhuhrTime = ArabicUtils.formatTime(schedule.timeFor(PrayerName.dhuhr), isArabic: isArabic);
+      final asrTime = ArabicUtils.formatTime(schedule.timeFor(PrayerName.asr), isArabic: isArabic);
+      final maghribTime = ArabicUtils.formatTime(schedule.timeFor(PrayerName.maghrib), isArabic: isArabic);
+      final ishaTime = ArabicUtils.formatTime(schedule.timeFor(PrayerName.isha), isArabic: isArabic);
+
       await Future.wait([
         HomeWidgetBridge.saveWidgetData<String>('hijri_date', hijriDate),
         HomeWidgetBridge.saveWidgetData<String>('gregorian_date', gregorianDate),
         HomeWidgetBridge.saveWidgetData<String>('city_name', cityName),
-        HomeWidgetBridge.saveWidgetData<String>(
-          'next_prayer_name',
-          next.name.label(isArabic: isArabic),
-        ),
-        HomeWidgetBridge.saveWidgetData<String>(
-          'next_prayer_time',
-          ArabicUtils.formatTime(next.time, isArabic: isArabic),
-        ),
-        HomeWidgetBridge.saveWidgetData<int>(
-          'next_prayer_epoch_ms',
-          next.time.millisecondsSinceEpoch,
-        ),
-        HomeWidgetBridge.saveWidgetData<int>(
-          'prev_prayer_epoch_ms',
-          prev.millisecondsSinceEpoch,
-        ),
+        HomeWidgetBridge.saveWidgetData<String>('next_prayer_name', nextPrayerName),
+        HomeWidgetBridge.saveWidgetData<String>('next_prayer_time', nextPrayerTime),
+        HomeWidgetBridge.saveWidgetData<int>('next_prayer_epoch_ms', nextPrayerEpochMs),
+        HomeWidgetBridge.saveWidgetData<int>('prev_prayer_epoch_ms', prevPrayerEpochMs),
         HomeWidgetBridge.saveWidgetData<String>('countdown_text', countdownText),
         HomeWidgetBridge.saveWidgetData<int>('prayer_progress', progress),
-        HomeWidgetBridge.saveWidgetData<int>(
-          'next_prayer_index',
-          nextIndex >= 0 ? nextIndex : 0,
-        ),
+        HomeWidgetBridge.saveWidgetData<int>('next_prayer_index', safeNextIndex),
         HomeWidgetBridge.saveWidgetData<String>('prayer_epochs_csv', epochsCsv),
-        HomeWidgetBridge.saveWidgetData<String>(
-          'fajr_time',
-          ArabicUtils.formatTime(schedule.timeFor(PrayerName.fajr), isArabic: isArabic),
-        ),
-        HomeWidgetBridge.saveWidgetData<String>(
-          'dhuhr_time',
-          ArabicUtils.formatTime(schedule.timeFor(PrayerName.dhuhr), isArabic: isArabic),
-        ),
-        HomeWidgetBridge.saveWidgetData<String>(
-          'asr_time',
-          ArabicUtils.formatTime(schedule.timeFor(PrayerName.asr), isArabic: isArabic),
-        ),
-        HomeWidgetBridge.saveWidgetData<String>(
-          'maghrib_time',
-          ArabicUtils.formatTime(schedule.timeFor(PrayerName.maghrib), isArabic: isArabic),
-        ),
-        HomeWidgetBridge.saveWidgetData<String>(
-          'isha_time',
-          ArabicUtils.formatTime(schedule.timeFor(PrayerName.isha), isArabic: isArabic),
-        ),
+        HomeWidgetBridge.saveWidgetData<String>('fajr_time', fajrTime),
+        HomeWidgetBridge.saveWidgetData<String>('dhuhr_time', dhuhrTime),
+        HomeWidgetBridge.saveWidgetData<String>('asr_time', asrTime),
+        HomeWidgetBridge.saveWidgetData<String>('maghrib_time', maghribTime),
+        HomeWidgetBridge.saveWidgetData<String>('isha_time', ishaTime),
         HomeWidgetBridge.saveWidgetData<bool>(
           'lock_screen_prayer_enabled',
           lockScreenWidgetEnabled,
         ),
       ]);
+
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        try {
+          await _lockScreenChannel.invokeMethod<bool>(
+            'saveSnapshot',
+            <String, dynamic>{
+              'hijri_date': hijriDate,
+              'gregorian_date': gregorianDate,
+              'city_name': cityName,
+              'next_prayer_name': nextPrayerName,
+              'next_prayer_time': nextPrayerTime,
+              'next_prayer_epoch_ms': nextPrayerEpochMs,
+              'prev_prayer_epoch_ms': prevPrayerEpochMs,
+              'countdown_text': countdownText,
+              'prayer_progress': progress,
+              'next_prayer_index': safeNextIndex,
+              'prayer_epochs_csv': epochsCsv,
+              'fajr_time': fajrTime,
+              'dhuhr_time': dhuhrTime,
+              'asr_time': asrTime,
+              'maghrib_time': maghribTime,
+              'isha_time': ishaTime,
+              'lock_screen_prayer_enabled': lockScreenWidgetEnabled,
+            },
+          );
+        } catch (_) {}
+      }
 
       await Future.wait([
         HomeWidgetBridge.updateWidget(
@@ -166,6 +174,20 @@ class WidgetSyncService {
         HomeWidgetBridge.saveWidgetData<int>('daily_ayah_number', data.ayah.numberInSurah),
       ]);
 
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        try {
+          await _lockScreenChannel.invokeMethod<bool>(
+            'saveSnapshot',
+            <String, dynamic>{
+              'daily_ayah_text': data.ayah.text,
+              'daily_ayah_ref': ref,
+              'daily_ayah_surah': data.surah.number,
+              'daily_ayah_number': data.ayah.numberInSurah,
+            },
+          );
+        } catch (_) {}
+      }
+
       await HomeWidgetBridge.updateWidget(
         androidName: 'widgets.$dailyAyahProvider',
         qualifiedAndroidName: 'com.sakina.app.sakina.widgets.$dailyAyahProvider',
@@ -177,16 +199,25 @@ class WidgetSyncService {
   Future<void> syncDailyHadith(HadithItem hadith, {required bool isArabic}) async {
     if (kIsWeb) return;
     try {
+      final text = isArabic ? '«${hadith.arabicText}»' : '"${hadith.englishText}"';
+      final source = isArabic ? hadith.sourceAr : hadith.sourceEn;
+
       await Future.wait([
-        HomeWidgetBridge.saveWidgetData<String>(
-          'daily_hadith_text',
-          isArabic ? '«${hadith.arabicText}»' : '"${hadith.englishText}"',
-        ),
-        HomeWidgetBridge.saveWidgetData<String>(
-          'daily_hadith_source',
-          isArabic ? hadith.sourceAr : hadith.sourceEn,
-        ),
+        HomeWidgetBridge.saveWidgetData<String>('daily_hadith_text', text),
+        HomeWidgetBridge.saveWidgetData<String>('daily_hadith_source', source),
       ]);
+
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        try {
+          await _lockScreenChannel.invokeMethod<bool>(
+            'saveSnapshot',
+            <String, dynamic>{
+              'daily_hadith_text': text,
+              'daily_hadith_source': source,
+            },
+          );
+        } catch (_) {}
+      }
 
       await HomeWidgetBridge.updateWidget(
         androidName: 'widgets.$dailyHadithProvider',
