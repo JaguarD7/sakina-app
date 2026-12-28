@@ -115,6 +115,11 @@ class NotificationService {
         requestAlertPermission: true,
         requestBadgePermission: true,
         requestSoundPermission: true,
+        defaultPresentAlert: true,
+        defaultPresentBadge: true,
+        defaultPresentSound: true,
+        defaultPresentBanner: true,
+        defaultPresentList: true,
       );
       await _plugin.initialize(
         settings: const InitializationSettings(
@@ -232,22 +237,43 @@ class NotificationService {
     _createdChannels.add(channelId);
   }
 
-  Future<void> requestPermissions() async {
-    if (kIsWeb) return;
+  Future<bool> requestPermissions() async {
+    if (kIsWeb) return false;
+    var granted = true;
     try {
       final android = _plugin.resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin>();
-      await android?.requestNotificationsPermission();
-      await android?.requestExactAlarmsPermission();
+      if (android != null) {
+        final notifOk = await android.requestNotificationsPermission();
+        if (notifOk != null) granted = notifOk;
+        await android.requestExactAlarmsPermission();
+      }
 
       final ios = _plugin.resolvePlatformSpecificImplementation<
           IOSFlutterLocalNotificationsPlugin>();
-      await ios?.requestPermissions(
-        alert: true,
-        badge: true,
-        sound: true,
-      );
-    } catch (_) {}
+      if (ios != null) {
+        final iosOk = await ios.requestPermissions(
+          alert: true,
+          badge: true,
+          sound: true,
+        );
+        granted = iosOk ?? false;
+      }
+    } catch (_) {
+      return false;
+    }
+    return granted;
+  }
+
+  Future<int> getPendingCount() async {
+    if (kIsWeb) return 0;
+    try {
+      if (!_initialized) await init();
+      final pending = await _plugin.pendingNotificationRequests();
+      return pending.length;
+    } catch (_) {
+      return 0;
+    }
   }
 
   NotificationDetails _detailsForMode({
@@ -275,6 +301,9 @@ class NotificationService {
             presentAlert: true,
             presentBadge: true,
             presentSound: true,
+            presentBanner: true,
+            presentList: true,
+            interruptionLevel: InterruptionLevel.timeSensitive,
             sound: muezzin.iosSoundFile,
           ),
         );
@@ -297,6 +326,9 @@ class NotificationService {
             presentAlert: true,
             presentBadge: true,
             presentSound: true,
+            presentBanner: true,
+            presentList: true,
+            interruptionLevel: InterruptionLevel.timeSensitive,
             sound: MuezzinVoice.takbeerIosSoundFile,
           ),
         );
@@ -316,6 +348,8 @@ class NotificationService {
             presentAlert: true,
             presentBadge: true,
             presentSound: true,
+            presentBanner: true,
+            presentList: true,
           ),
         );
     }
@@ -337,6 +371,8 @@ class NotificationService {
         presentAlert: true,
         presentBadge: true,
         presentSound: true,
+        presentBanner: true,
+        presentList: true,
       ),
     );
   }
@@ -357,6 +393,8 @@ class NotificationService {
         presentAlert: true,
         presentBadge: true,
         presentSound: true,
+        presentBanner: true,
+        presentList: true,
       ),
     );
   }
@@ -398,6 +436,9 @@ class NotificationService {
     required MuezzinVoice Function(PrayerName) muezzinForPrayer,
     required bool isArabic,
   }) async {
+    if (!_initialized) {
+      await init();
+    }
     if (!_initialized || kIsWeb) return;
     try {
       // Cancel ONLY prayer notification IDs (100..109).
@@ -554,6 +595,8 @@ class NotificationService {
         presentAlert: true,
         presentBadge: true,
         presentSound: true,
+        presentBanner: true,
+        presentList: true,
       ),
     );
   }
@@ -674,13 +717,14 @@ class NotificationService {
     } catch (_) {}
   }
 
-  Future<void> showTestAthkarNotification({required bool isArabic}) async {
+  Future<bool> showTestAthkarNotification({required bool isArabic}) async {
     if (!_initialized) {
       await init();
     }
-    if (!_initialized || kIsWeb) return;
+    if (!_initialized || kIsWeb) return false;
     try {
-      await requestPermissions();
+      final granted = await requestPermissions();
+      if (!granted) return false;
       final msg = hourlyAthkarMessages[
           DateTime.now().hour % hourlyAthkarMessages.length];
       final body = isArabic ? msg.ar : msg.en;
@@ -690,16 +734,20 @@ class NotificationService {
         body: body,
         notificationDetails: _athkarDetails(body: body),
       );
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
-  Future<void> showTestHadithNotification({required bool isArabic}) async {
+  Future<bool> showTestHadithNotification({required bool isArabic}) async {
     if (!_initialized) {
       await init();
     }
-    if (!_initialized || kIsWeb) return;
+    if (!_initialized || kIsWeb) return false;
     try {
-      await requestPermissions();
+      final granted = await requestPermissions();
+      if (!granted) return false;
       final h = HadithRepository.dailyHadith(DateTime.now());
       final body = isArabic
           ? '«${h.arabicText}» — ${h.sourceAr}'
@@ -710,19 +758,23 @@ class NotificationService {
         body: body,
         notificationDetails: _hadithDetails(body: body),
       );
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
-  Future<void> showTestAlert({
+  Future<bool> showTestAlert({
     required bool isArabic,
     required MuezzinVoice muezzin,
   }) async {
     if (!_initialized) {
       await init();
     }
-    if (!_initialized || kIsWeb) return;
+    if (!_initialized || kIsWeb) return false;
     try {
-      await requestPermissions();
+      final granted = await requestPermissions();
+      if (!granted) return false;
       await _ensureAdhanChannel(muezzin);
       final body = isArabic
           ? 'بصوت ${muezzin.nameAr} • الأذان والتنبيهات تعمل بنجاح'
@@ -737,6 +789,60 @@ class NotificationService {
           body: body,
         ),
       );
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Schedules a one-shot test Adhan [seconds] from now so users can lock their
+  /// iPhone / Android screen and verify real background Adhan audio delivery.
+  Future<bool> scheduleTestAdhanInSeconds({
+    int seconds = 5,
+    required bool isArabic,
+    required MuezzinVoice muezzin,
+  }) async {
+    if (!_initialized) {
+      await init();
+    }
+    if (!_initialized || kIsWeb) return false;
+    try {
+      final granted = await requestPermissions();
+      if (!granted) return false;
+      await _ensureAdhanChannel(muezzin);
+      final scheduled = tz.TZDateTime.now(tz.local).add(
+        Duration(seconds: seconds.clamp(3, 60)),
+      );
+      final body = isArabic
+          ? 'بصوت ${muezzin.nameAr} • يعمل الأذان حتى والشاشة مقفلة'
+          : 'Adhan by ${muezzin.nameEn} • Lock-screen delivery confirmed';
+      final details = _detailsForMode(
+        mode: PrayerAlertMode.adhan,
+        muezzin: muezzin,
+        body: body,
+      );
+      try {
+        await _plugin.zonedSchedule(
+          id: _testAdhanId,
+          title: isArabic ? 'تجربة الأذان — سَكِينَة' : 'Sakina Adhan Test',
+          body: body,
+          scheduledDate: scheduled,
+          notificationDetails: details,
+          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        );
+      } catch (_) {
+        await _plugin.zonedSchedule(
+          id: _testAdhanId,
+          title: isArabic ? 'تجربة الأذان — سَكِينَة' : 'Sakina Adhan Test',
+          body: body,
+          scheduledDate: scheduled,
+          notificationDetails: details,
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        );
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 }

@@ -356,111 +356,214 @@ class AppSettingsScreen extends StatelessWidget {
                 const Divider(indent: 16, endIndent: 16),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-                  child: Row(
+                  child: Column(
                     children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: palette.primary,
-                            side: BorderSide(color: palette.border),
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                          ),
-                          onPressed: () async {
-                            await context
-                                .read<NotificationService>()
-                                .showTestAlert(
-                                  isArabic: isAr,
-                                  muezzin: settings.muezzin,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: palette.primary,
+                                side: BorderSide(color: palette.border),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 8),
+                              ),
+                              onPressed: () async {
+                                final ok = await context
+                                    .read<NotificationService>()
+                                    .showTestAlert(
+                                      isArabic: isAr,
+                                      muezzin: settings.muezzin,
+                                    );
+                                if (!context.mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      ok
+                                          ? (isAr
+                                              ? 'تم إرسال تجربة الأذان الآن ✓'
+                                              : 'Test Adhan sent ✓')
+                                          : (isAr
+                                              ? 'الإشعارات معطّلة — فعّلها من إعدادات الجوال ← سكينة ← الإشعارات'
+                                              : 'Notifications blocked — enable in Settings → Sakina → Notifications'),
+                                    ),
+                                  ),
                                 );
-                            if (!context.mounted) return;
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  isAr
-                                      ? 'تم إرسال تجربة الأذان'
-                                      : 'Test Adhan sent',
+                              },
+                              icon: const Icon(
+                                Icons.volume_up_outlined,
+                                size: 15,
+                              ),
+                              label: Text(
+                                isAr ? 'تجربة أذان' : 'Adhan',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
-                            );
-                          },
-                          icon: const Icon(Icons.volume_up_outlined, size: 15),
-                          label: Text(
-                            isAr ? 'تجربة أذان' : 'Adhan',
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
                             ),
                           ),
-                        ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: palette.primary,
+                                side: BorderSide(color: palette.border),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 8),
+                              ),
+                              onPressed: () async {
+                                final ok = await context
+                                    .read<NotificationService>()
+                                    .showTestAthkarNotification(isArabic: isAr);
+                                if (!context.mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      ok
+                                          ? (isAr
+                                              ? 'تم إرسال تجربة الأذكار ✓'
+                                              : 'Test Athkar sent ✓')
+                                          : (isAr
+                                              ? 'الإشعارات معطّلة — فعّلها من إعدادات الجوال ← سكينة ← الإشعارات'
+                                              : 'Notifications blocked — enable in Settings → Sakina → Notifications'),
+                                    ),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.spa_outlined, size: 15),
+                              label: Text(
+                                isAr ? 'تجربة ذكر' : 'Athkar',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: palette.primary,
+                                side: BorderSide(color: palette.border),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 8),
+                              ),
+                              onPressed: () async {
+                                final ok = await context
+                                    .read<NotificationService>()
+                                    .showTestHadithNotification(isArabic: isAr);
+                                if (!context.mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      ok
+                                          ? (isAr
+                                              ? 'تم إرسال تجربة الحديث ✓'
+                                              : 'Test Hadith sent ✓')
+                                          : (isAr
+                                              ? 'الإشعارات معطّلة — فعّلها من إعدادات الجوال ← سكينة ← الإشعارات'
+                                              : 'Notifications blocked — enable in Settings → Sakina → Notifications'),
+                                    ),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(
+                                Icons.format_quote_rounded,
+                                size: 15,
+                              ),
+                              label: Text(
+                                isAr ? 'تجربة حديث' : 'Hadith',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: palette.primary,
-                            side: BorderSide(color: palette.border),
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                          ),
-                          onPressed: () async {
-                            await context
-                                .read<NotificationService>()
-                                .showTestAthkarNotification(isArabic: isAr);
-                            if (!context.mounted) return;
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  isAr
-                                      ? 'تم إرسال تجربة الأذكار'
-                                      : 'Test Athkar sent',
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: FilledButton.tonalIcon(
+                              style: FilledButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 8,
+                                  horizontal: 10,
                                 ),
                               ),
-                            );
-                          },
-                          icon: const Icon(Icons.spa_outlined, size: 15),
-                          label: Text(
-                            isAr ? 'تجربة ذكر' : 'Athkar',
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: palette.primary,
-                            side: BorderSide(color: palette.border),
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                          ),
-                          onPressed: () async {
-                            await context
-                                .read<NotificationService>()
-                                .showTestHadithNotification(isArabic: isAr);
-                            if (!context.mounted) return;
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  isAr
-                                      ? 'تم إرسال تجربة الحديث'
-                                      : 'Test Hadith sent',
+                              onPressed: () async {
+                                final ok = await context
+                                    .read<NotificationService>()
+                                    .scheduleTestAdhanInSeconds(
+                                      seconds: 5,
+                                      isArabic: isAr,
+                                      muezzin: settings.muezzin,
+                                    );
+                                if (!context.mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      ok
+                                          ? (isAr
+                                              ? 'سيصدح الأذان بعد ٥ ثوانٍ — اقفل الشاشة للتجربة'
+                                              : 'Adhan fires in 5s — lock your screen to test')
+                                          : (isAr
+                                              ? 'فعّل إذن الإشعارات من إعدادات الجوال أولاً'
+                                              : 'Enable notifications permission first'),
+                                    ),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.lock_clock_rounded, size: 16),
+                              label: Text(
+                                isAr
+                                    ? 'أذان بعد ٥ ثوانٍ (اقفل الشاشة)'
+                                    : '5s Lock-Screen Adhan Test',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
-                            );
-                          },
-                          icon: const Icon(
-                            Icons.format_quote_rounded,
-                            size: 15,
-                          ),
-                          label: Text(
-                            isAr ? 'تجربة حديث' : 'Hadith',
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
                             ),
                           ),
-                        ),
+                          const SizedBox(width: 6),
+                          FutureBuilder<int>(
+                            future: context
+                                .read<NotificationService>()
+                                .getPendingCount(),
+                            builder: (context, snap) {
+                              final count = snap.data;
+                              if (count == null) {
+                                return const SizedBox.shrink();
+                              }
+                              return Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: palette.surface,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: palette.border),
+                                ),
+                                child: Text(
+                                  isAr
+                                      ? '${ArabicUtils.formatInt(count)} مجدول'
+                                      : '$count queued',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: palette.muted,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
                       ),
                     ],
                   ),

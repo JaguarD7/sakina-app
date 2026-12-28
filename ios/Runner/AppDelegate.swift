@@ -4,6 +4,7 @@ import Flutter
 import MediaPlayer
 import UIKit
 import UserNotifications
+import WidgetKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -15,7 +16,29 @@ import UserNotifications
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    if #available(iOS 10.0, *) {
+      UNUserNotificationCenter.current().delegate = self
+    }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  override func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    willPresent notification: UNNotification,
+    withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    // Handle Sakina's native iOS Mosque Guard notifications directly so they always appear in foreground.
+    if notification.request.identifier == "sakina_mosque_status_alert" {
+      let hasSound = notification.request.content.sound != nil
+      if #available(iOS 14.0, *) {
+        completionHandler(hasSound ? [.banner, .list, .badge, .sound] : [.banner, .list, .badge])
+      } else {
+        completionHandler(hasSound ? [.alert, .badge, .sound] : [.alert, .badge])
+      }
+      return
+    }
+    // Forward all Flutter local notifications (Adhan, Takbeer, Athkar, Hadith, Spiritual) to flutter_local_notifications.
+    super.userNotificationCenter(center, willPresent: notification, withCompletionHandler: completionHandler)
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
@@ -49,6 +72,23 @@ import UserNotifications
     let media = IosQuranMediaHandler(channel: mediaChannel)
     mediaHandler = media
     mediaChannel.setMethodCallHandler(media.handle)
+
+    // 4. Native iOS WidgetKit reload bridge
+    let widgetChannel = FlutterMethodChannel(
+      name: "com.sakina.app.sakina/lockscreen_widget",
+      binaryMessenger: messenger
+    )
+    widgetChannel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "refresh", "cancel":
+        if #available(iOS 14.0, *) {
+          WidgetCenter.shared.reloadAllTimelines()
+        }
+        result(true)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
   }
 }
 

@@ -111,18 +111,22 @@ class WidgetSyncService {
         HomeWidgetBridge.updateWidget(
           androidName: 'widgets.$nextPrayerProvider',
           qualifiedAndroidName: 'com.sakina.app.sakina.widgets.$nextPrayerProvider',
+          iOSName: 'SakinaNextPrayerWidget',
         ),
         HomeWidgetBridge.updateWidget(
           androidName: 'widgets.$compactPrayerProvider',
           qualifiedAndroidName: 'com.sakina.app.sakina.widgets.$compactPrayerProvider',
+          iOSName: 'SakinaNextPrayerWidget',
         ),
         HomeWidgetBridge.updateWidget(
           androidName: 'widgets.$allPrayersProvider',
           qualifiedAndroidName: 'com.sakina.app.sakina.widgets.$allPrayersProvider',
+          iOSName: 'SakinaAllPrayersWidget',
         ),
       ]);
 
-      if (defaultTargetPlatform == TargetPlatform.android) {
+      if (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS) {
         try {
           await _lockScreenChannel.invokeMethod<bool>(
             lockScreenWidgetEnabled ? 'refresh' : 'cancel',
@@ -139,7 +143,8 @@ class WidgetSyncService {
         'lock_screen_prayer_enabled',
         enabled,
       );
-      if (defaultTargetPlatform == TargetPlatform.android) {
+      if (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS) {
         await _lockScreenChannel.invokeMethod<bool>(
           enabled ? 'refresh' : 'cancel',
         );
@@ -164,6 +169,7 @@ class WidgetSyncService {
       await HomeWidgetBridge.updateWidget(
         androidName: 'widgets.$dailyAyahProvider',
         qualifiedAndroidName: 'com.sakina.app.sakina.widgets.$dailyAyahProvider',
+        iOSName: 'SakinaDailyReminderWidget',
       );
     } catch (_) {}
   }
@@ -185,6 +191,7 @@ class WidgetSyncService {
       await HomeWidgetBridge.updateWidget(
         androidName: 'widgets.$dailyHadithProvider',
         qualifiedAndroidName: 'com.sakina.app.sakina.widgets.$dailyHadithProvider',
+        iOSName: 'SakinaDailyReminderWidget',
       );
     } catch (_) {}
   }

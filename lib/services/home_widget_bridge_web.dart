@@ -8,6 +8,7 @@ class HomeWidgetBridge {
   static Future<bool?> updateWidget({
     String? androidName,
     String? qualifiedAndroidName,
+    String? iOSName,
   }) async =>
       false;
 

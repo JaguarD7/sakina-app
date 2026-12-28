@@ -33,10 +33,17 @@ jobs:
       - name: Install Dart dependencies
         run: flutter pub get
 
-      - name: Build unsigned iOS release app
+      - name: Attach native iOS WidgetKit extension (SakinaWidget)
+        run: |
+          if ! ruby -e "require 'xcodeproj'" >/dev/null 2>&1; then
+            gem install xcodeproj --no-document
+          fi
+          ruby ios/add_widget_target.rb
+
+      - name: Build unsigned iOS release app (with WidgetKit extension)
         run: flutter build ios --release --no-codesign
 
-      - name: Verify bundled iOS Adhan notification sounds
+      - name: Verify bundled iOS Adhan notification sounds and WidgetKit extension
         run: |
           COUNT=$(ls -1 build/ios/iphoneos/Runner.app/adhan_*.caf 2>/dev/null | wc -l | tr -d ' ')
           echo "Bundled adhan_*.caf count: ${COUNT}"
@@ -46,6 +53,9 @@ jobs:
             echo "  $(basename "$f"): ${DUR}s"
             python3 -c "assert float('${DUR}') < 29.8, '${f} exceeds 30s UNNotificationSound limit!'"
           done
+          echo "Checking WidgetKit extension..."
+          ls -la build/ios/iphoneos/Runner.app/PlugIns/
+          test -d build/ios/iphoneos/Runner.app/PlugIns/SakinaWidget.appex
 
       - name: Package Runner.app into Sakina-iOS.ipa
         run: |
